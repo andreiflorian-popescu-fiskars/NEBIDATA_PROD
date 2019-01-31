@@ -1,0 +1,254 @@
+{
+	"name": "Cross_MDS_DimGlobalCustomer",
+	"properties": {
+		"description": "Copy data from MDS to Azure datalake",
+		"activities": [
+			{
+				"name": "from_mds_to_datalake",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "SqlSource"
+					},
+					"sink": {
+						"type": "AzureDataLakeStoreSink"
+					},
+					"enableStaging": false,
+					"dataIntegrationUnits": 0
+				},
+				"inputs": [
+					{
+						"referenceName": "MDS_GlobalCustomer_source",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "MDS_GlobalCustomer_datalake_target",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "from_datalake_to_sqldw",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "from_mds_to_datalake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "AzureDataLakeStoreSource",
+						"recursive": false
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowPolyBase": false,
+						"writeBatchSize": 10000,
+						"preCopyScript": "truncate table [stg_gmd].[MDS_GlobalCustomer_Leaf];"
+					},
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": true,
+					"dataIntegrationUnits": 0,
+					"translator": {
+						"type": "TabularTranslator",
+						"columnMappings": {
+							"Code": "Code",
+							"Name": "Name",
+							"Name Additional": "Name Additional",
+							"Global Channel_Code": "Global Channel_Code",
+							"Global Channel_Name": "Global Channel_Name",
+							"Global_Yesno_Code": "Global_Yesno_Code",
+							"Street": "Street",
+							"PostalCode": "PostalCode",
+							"City": "City",
+							"Country_Code": "Country_Code",
+							"Country_Name": "Country_Name",
+							"VAT Code": "VAT Code",
+							"Legacy System_Code": "Legacy System_Code",
+							"Legacy System_Name": "Legacy System_Name",
+							"Legacy Customer Number": "Legacy Customer",
+							"Tax Code": "Tax Code",
+							"EnterDateTime": "EnterDateTime",
+							"EnterUserName": "EnterUserName",
+							"EnterVersionNumber": "EnterVersionNumber",
+							"LastChgDateTime": "LastChgDateTime",
+							"LastChgUserName": "LastChgUserName",
+							"LastChgVersionNumber": "LastChgVersionNumber",
+							"ValidationStatus": "ValidationStatus",
+							"Address_Code": "Address_Code",
+							"IsTechnicalCustomer": "IsTechnicalCustomer",
+							"CustomerHiarchyLevel1Code": "CustomerHiarchyLevel1Code",
+							"CustomerHiarchyLevel1Name": "CustomerHiarchyLevel1Name",
+							"CustomerHiarchyLevel2Code": "CustomerHiarchyLevel2Code",
+							"CustomerHiarchyLevel2Name": "CustomerHiarchyLevel2Name",
+							"CustomerHiarchyLevel3Code": "CustomerHiarchyLevel3Code",
+							"CustomerHiarchyLevel3Name": "CustomerHiarchyLevel3Name",
+							"Type": "Type",
+							"PlanningCustomer_Code": "PlanningCustomer_Code",
+							"PlanningCustomer_Name": "PlanningCustomer_Name"
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "MDS_GlobalCustomer_datalake_source",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "MDS_GlobalCustomer_sqldw_target",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "usp_DimGlobalCustomer",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "from_datalake_to_sqldw",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[gmd].[usp_DimGlobalCustomer]"
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": "gmd.DimGlobalCustomer",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_DimGlobalCustomer",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "Cross"
+		}
+	}
+}
