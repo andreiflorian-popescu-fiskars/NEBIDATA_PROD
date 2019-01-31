@@ -38,28 +38,645 @@
 		"Purordwf_ftp_source_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "CIM/prod/inbound/cross"
-		},
-		"Recdwf_ftp_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "RECDWF*.TXT"
-		},
-		"Recdwf_ftp_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "CIM/prod/inbound/cross"
-		},
-		"Retsoh_ftp_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "RETSOHWF*.TXT"
-		},
-		"Retsoh_ftp_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "CIM/prod/inbound/cross"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/Survey_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "interviewpersonid",
+						"type": "String"
+					},
+					{
+						"name": "categoryid",
+						"type": "String"
+					},
+					{
+						"name": "questionid",
+						"type": "String"
+					},
+					{
+						"name": "answeroptionnr",
+						"type": "String"
+					},
+					{
+						"name": "answerid",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_brand_tracking].[survey]')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Brand_Tracking_DATALAKE_stg_only_legacy')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "category_copy",
+						"description": "Copy categories from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "answers_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.category"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"category": "category"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Category_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Category_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "country_copy",
+						"description": "Copy countries from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "category_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.country"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"countryid": "countryid",
+									"country": "country"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Country_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Country_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "gender_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "country_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.gender"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"genderid": "genderid",
+									"gender": "gender"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Gender_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Gender_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "interviewperson_copy",
+						"description": "Copy interviewpersons from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "gender_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.interviewperson_legacy"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"date": "date",
+									"year": "year",
+									"week": "week",
+									"countryid": "countryid",
+									"genderid": "genderid",
+									"age": "age",
+									"birthyear": "birthyear",
+									"millennials": "millenials",
+									"garden_owner": "garden_owner",
+									"externalid": "externalid",
+									"segmentid": "segmentid"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Interviewperson_datalake_source_legacy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Interviewperson_sqldw_target_legacy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "map_decisionmaker_copy",
+						"description": "Copy map_decisionmakers from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "interviewperson_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.map_decisionmaker"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"categoryid": "categoryid"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Map_decisionmaker_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Map_decisionmaker_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "questions_copy",
+						"description": "Copy questions from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "map_decisionmaker_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.questions"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"questiontypeid": "questiontypeid",
+									"questionid": "questionid",
+									"questionlabel": "questionlabel",
+									"matrixdim": "matrixdim",
+									"answeroptionnr": "answeroptionnr",
+									"answeroptioncount": "answeroptioncount"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Questions_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Questions_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "question_type_copy",
+						"description": "Copy questiontypes from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "questions_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.questiontype"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"questiontypeid": "questiontypeid",
+									"questiontype": "questiontype"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Questiontype_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Question_type_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "segmentation_copy",
+						"description": "Copy segmentations from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "question_type_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.segmentation"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"segmentid": "segmentid",
+									"categoryid": "categoryid",
+									"segmentname": "segmentname"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Segmentation_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Segmentation_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "survey_copy",
+						"description": "Copy surveys from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "segmentation_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.survey"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"questionid": "questionid",
+									"answerid": "answerid",
+									"answeroptionnr": "answeroptionnr"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Survey_datalake_souce_legacy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Survey_sqldw_target_legacy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "answers_copy",
+						"description": "Copy *answers.txt from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg_brand_tracking.answers"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"answerid": "answerid",
+									"answerlabel": "answerlabel"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Answers_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Answers_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"parameters": {
+					"folderpath": {
+						"type": "String",
+						"defaultValue": "consumerinsight/Brand_Tracking/fiskars_all_201821-201824_new_format"
+					}
+				},
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/Brand_tracking_legacy')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -3528,167 +4145,6 @@
 					},
 					"fileName": "[parameters('Purordwf_ftp_source_properties_typeProperties_fileName')]",
 					"folderPath": "[parameters('Purordwf_ftp_source_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Recdwf_ftp_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "FileShare",
-				"structure": [
-					{
-						"name": "Prop_0",
-						"type": "String"
-					},
-					{
-						"name": "Prop_1",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "^",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
-					"fileName": "[parameters('Recdwf_ftp_source_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('Recdwf_ftp_source_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Retsoh_ftp_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "FileShare",
-				"structure": [
-					{
-						"name": "Prop_0",
-						"type": "String"
-					},
-					{
-						"name": "Prop_1",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "Prop_8",
-						"type": "String"
-					},
-					{
-						"name": "Prop_9",
-						"type": "String"
-					},
-					{
-						"name": "Prop_10",
-						"type": "String"
-					},
-					{
-						"name": "Prop_11",
-						"type": "String"
-					},
-					{
-						"name": "Prop_12",
-						"type": "String"
-					},
-					{
-						"name": "Prop_13",
-						"type": "String"
-					},
-					{
-						"name": "Prop_14",
-						"type": "String"
-					},
-					{
-						"name": "Prop_15",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "^",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
-					"fileName": "[parameters('Retsoh_ftp_source_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('Retsoh_ftp_source_properties_typeProperties_folderPath')]"
 				}
 			},
 			"dependsOn": []
