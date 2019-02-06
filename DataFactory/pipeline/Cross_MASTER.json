@@ -1,7 +1,6 @@
 {
-	"name": "Cross_MDS_MASTER_pipeline",
+	"name": "Cross_MASTER",
 	"properties": {
-		"description": "Copy data from MDS to Azure datalake",
 		"activities": [
 			{
 				"name": "usp_StartAudit",
@@ -42,7 +41,6 @@
 							"type": "Int64"
 						},
 						"TargetTableName": {
-							"value": "",
 							"type": "String"
 						}
 					}
@@ -53,35 +51,93 @@
 				}
 			},
 			{
+				"name": "STG_ftp",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_EndAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Cross_STG_ftp",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "STG_merge_tables",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Cross_STG_merge_tables",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "MDS_Dimension",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Cross_MDS_Dimensions",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "FactCrossDailySales",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "STG_merge_tables",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "MDS_Dimension",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Cross_FactCrossDailySales",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
 				"name": "usp_EndAudit",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "DimStore",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "DimLocalProduct",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "DimLocalCustomer",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "DimGlobalProduct",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "DimGlobalCustomer",
+						"activity": "FactCrossDailySales",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -116,101 +172,6 @@
 				"linkedServiceName": {
 					"referenceName": "BIDATA_PROD_SQL_DW",
 					"type": "LinkedServiceReference"
-				}
-			},
-			{
-				"name": "DimStore",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Cross_MDS_DimStore",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "DimLocalProduct",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Cross_MDS_DimLocalProduct",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "DimLocalCustomer",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Cross_MDS_DimLocalCustomer",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "DimGlobalProduct",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Cross_MDS_DimGlobalProduct",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "DimGlobalCustomer",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Cross_MDS_DimGlobalCustomer",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
 				}
 			}
 		],
