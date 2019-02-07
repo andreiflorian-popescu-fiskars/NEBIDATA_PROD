@@ -1,12 +1,20 @@
 {
-	"name": "FAIP_D21_pipeline",
+	"name": "FAIP_D21_STG_V1",
 	"properties": {
-		"description": "This pipeline uses file extracts from datalake",
+		"description": "This pipeline uses file extracts from datalake.\nOld file format in use.",
 		"activities": [
 			{
-				"name": "copy_data_from_datalake_to_sqldw",
-				"description": "Modify dataset \"FAIP_D21_file_extract_datalake_source\" \nto change the filename to import to SQL DW",
+				"name": "from_datalake_to_sqldw_v1",
+				"description": "Modify dataset \"FAIP_D21_datalake_source_v1\" \nto change the filename to import to SQL DW",
 				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -255,24 +263,24 @@
 				},
 				"inputs": [
 					{
-						"referenceName": "FAIP_D21_file_extract_datalake_source",
+						"referenceName": "FAIP_D21_datalake_source_v1",
 						"type": "DatasetReference"
 					}
 				],
 				"outputs": [
 					{
-						"referenceName": "FAIP_D21_file_extract_sqldw_target",
+						"referenceName": "FAIP_D21_sqldw_target_v1",
 						"type": "DatasetReference"
 					}
 				]
 			},
 			{
-				"name": "update_stage_table",
+				"name": "usp_FAIP_D21_v1",
 				"description": "This step updates the stage table with imported rows.",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "copy_data_from_datalake_to_sqldw",
+						"activity": "from_datalake_to_sqldw_v1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -286,7 +294,23 @@
 					"secureInput": false
 				},
 				"typeProperties": {
-					"storedProcedureName": "[stg_sapbw].[usp_FAIP_D21]"
+					"storedProcedureName": "[stg_sapbw].[usp_FAIP_D21_v1]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "BIDATA_PROD_SQL_DW",
@@ -294,12 +318,60 @@
 				}
 			},
 			{
-				"name": "update_fact_table",
-				"description": "This step updates the fact table with imported rows.",
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": "stg_sapbw.FAIP_D21",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "update_stage_table",
+						"activity": "usp_FAIP_D21_v1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -313,7 +385,23 @@
 					"secureInput": false
 				},
 				"typeProperties": {
-					"storedProcedureName": "[sapbw].[usp_FactFAIPD21]"
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "BIDATA_PROD_SQL_DW",
