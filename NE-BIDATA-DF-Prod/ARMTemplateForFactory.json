@@ -587,6 +587,30 @@
 			"type": "string",
 			"defaultValue": "CIM/prod/inbound/cross"
 		},
+		"SAPBW_FAIP_C21_DL_folder_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": ""
+		},
+		"SAPBW_FAIP_C21_DL_folder_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "sapbwextract/FAIP_C21"
+		},
+		"SAPBW_FAIP_C21_DL_target_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "FAIP_C21_@{item().PstngDate}.txt"
+		},
+		"SAPBW_FAIP_C21_DL_target_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "sapbwextract/FAIP_C21"
+		},
+		"STG_SAPBW_FAIP_C21_DL_source_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "*.txt"
+		},
+		"STG_SAPBW_FAIP_C21_DL_source_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "sapbwextract/FAIP_C21"
+		},
 		"Saleswf_datalake_source_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "SALESWF*.TXT"
@@ -10580,6 +10604,168 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/FAIP_C21_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DataLakeCleaning",
+						"description": "Delete previous C21 files from datalake",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SAPBW_FAIP_C21_DL_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAPBW_FAIP_C21",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAPBW_FAIP_C21",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DataLakeCleaning",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SAPBW_FAIP_C21",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/SAPBW_FAIP_C21_DL_folder')]",
+				"[concat(variables('factoryId'), '/pipelines/SAPBW_FAIP_C21')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/FAIP_D21_FactFAIPD21_v1')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -11937,6 +12123,456 @@
 				"[concat(variables('factoryId'), '/datasets/MDIP_C01_datalake_target')]",
 				"[concat(variables('factoryId'), '/datasets/MDIP_C01_datalake_source')]",
 				"[concat(variables('factoryId'), '/datasets/MDIP_C01_sqldw_target')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "get_pstng_dates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[concat('[', 'stg_sapbw].[FAIP_C21_lookup]')]"
+							},
+							"dataset": {
+								"referenceName": "SAPBW_FAIP_C21_sqldw_lookup",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "for_each_pstng_date",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "get_pstng_dates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('get_pstng_dates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "from_c21_to_datalake",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RelationalSource",
+											"query": {
+												"value": "WITH\nSET postdate AS {[0PSTNG_DATE].[@{Item().PstngDate}]}\nSET rectype AS {[0REC_TYPE].[F]}\nSET curtype AS {[0CURTYPE].[10]}\nSET coarea AS {[0CO_AREA].[F000]}\n\nSELECT {\n\n[Measures].[ZG_ABSMG],\n[Measures].[ZG_NETSAL],\n[Measures].[ZG_VRPRS],\n[Measures].[ZG_VV100],\n[Measures].[ZG_VV101],\n[Measures].[ZG_VV102],\n[Measures].[ZG_VV104],\n[Measures].[ZG_VV106],\n[Measures].[ZG_VV110],\n[Measures].[ZG_VV111],\n[Measures].[ZG_VV200],\n[Measures].[ZG_VV201],\n[Measures].[ZG_VV202],\n[Measures].[ZG_VV203],\n[Measures].[ZG_VV204],\n[Measures].[ZG_VV205],\n[Measures].[ZG_VV206],\n[Measures].[ZG_VV208],\n[Measures].[ZG_VV209],\n[Measures].[ZG_VV210],\n[Measures].[ZG_VV211],\n[Measures].[ZG_VV212],\n[Measures].[ZG_VV213],\n[Measures].[ZG_VV215],\n[Measures].[ZG_VV216],\n[Measures].[ZG_VV217],\n[Measures].[ZG_VV218],\n[Measures].[ZG_VV220],\n[Measures].[ZG_VV222],\n[Measures].[ZG_VV223],\n[Measures].[ZG_VV224],\n[Measures].[ZG_VV225],\n[Measures].[ZG_VV226],\n[Measures].[ZG_VV231],\n[Measures].[ZG_VV232],\n[Measures].[ZG_VV233],\n[Measures].[ZG_VV234],\n[Measures].[ZG_VV235],\n[Measures].[ZG_VV237],\n[Measures].[ZG_VV238],\n[Measures].[ZG_VV239],\n[Measures].[ZG_VV240],\n[Measures].[ZG_VV241],\n[Measures].[ZG_VV243],\n[Measures].[ZG_VV244],\n[Measures].[ZG_VV249],\n[Measures].[ZG_VV250],\n[Measures].[ZG_VV315],\n[Measures].[ZG_VV800],\n[Measures].[ZG_VV801]\n\n} ON COLUMNS,\n\nNON EMPTY {\n\n[0COMP_CODE].[LEVEL01].MEMBERS *\n[0SOLD_TO].[LEVEL01].MEMBERS *\n[0SHIP_TO].[LEVEL01].MEMBERS *\n[0MATERIAL].[LEVEL01].MEMBERS *\npostdate.MEMBERS *\n[0BILL_TYPE].[LEVEL01].MEMBERS *\n[0COUNTRY].[LEVEL01].MEMBERS *\n[ZCATTR2].[LEVEL01].MEMBERS *\n[ZBRAND].[LEVEL01].MEMBERS *\n[0CURRENCY].[LEVEL01].MEMBERS *\ncurtype.MEMBERS *\nrectype.MEMBERS *\n[0DOC_TYPE].[LEVEL01].MEMBERS *\ncoarea.MEMBERS *\n[Z_LNTP_IN].[LEVEL01].MEMBERS\n}\n\nDIMENSION PROPERTIES \n[0COMP_CODE].[20COMP_CODE],\n[0SOLD_TO].[20SOLD_TO],\n[0SHIP_TO].[20SHIP_TO],\n[0MATERIAL].[20MATERIAL],\n[0PSTNG_DATE].[20PSTNG_DATE],\n[0BILL_TYPE].[20BILL_TYPE],\n[0COUNTRY].[20COUNTRY],\n[ZCATTR2].[2ZCATTR2],\n[ZBRAND].[2ZBRAND],\n[0CURRENCY].[20CURRENCY],\n[0CURTYPE].[20CURTYPE],\n[0REC_TYPE].[20REC_TYPE],\n[0DOC_TYPE].[20DOC_TYPE],\n[0CO_AREA].[20CO_AREA],\n[Z_LNTP_IN].[2Z_LNTP_IN]\n\nON ROWS\nFROM $FAIP_C21\n",
+												"type": "Expression"
+											}
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "SAPBW_FAIP_C21_mdx_source",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "SAPBW_FAIP_C21_DL_target",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "for_each_pstng_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SAPBW_FAIP_C21_sqldw_lookup')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/SAPBW_FAIP_C21_mdx_source')]",
+				"[concat(variables('factoryId'), '/datasets/SAPBW_FAIP_C21_DL_target')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAPBW_FAIP_C21')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy data from datalake to sqldw",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "copy_data_from_datalake_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_sapbw].[FAIP_C21_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"[[0COMP_CODE].[LEVEL01].[20COMP_CODE]": "0COMP_CODE.LEVEL01.20COMP_CODE",
+									"[[0SOLD_TO].[LEVEL01].[20SOLD_TO]": "0SOLD_TO.LEVEL01.20SOLD_TO",
+									"[[0SHIP_TO].[LEVEL01].[20SHIP_TO]": "0SHIP_TO.LEVEL01.20SHIP_TO",
+									"[[0MATERIAL].[LEVEL01].[20MATERIAL]": "0MATERIAL.LEVEL01.20MATERIAL",
+									"[[0PSTNG_DATE].[LEVEL01].[20PSTNG_DATE]": "0PSTNG_DATE.LEVEL01.20PSTNG_DATE",
+									"[[0BILL_TYPE].[LEVEL01].[20BILL_TYPE]": "0BILL_TYPE.LEVEL01.20BILL_TYPE",
+									"[[0COUNTRY].[LEVEL01].[20COUNTRY]": "0COUNTRY.LEVEL01.20COUNTRY",
+									"[[ZCATTR2].[LEVEL01].[2ZCATTR2]": "ZCATTR2.LEVEL01.2ZCATTR2",
+									"[[ZBRAND].[LEVEL01].[2ZBRAND]": "ZBRAND.LEVEL01.2ZBRAND",
+									"[[0CURRENCY].[LEVEL01].[20CURRENCY]": "0CURRENCY.LEVEL01.20CURRENCY",
+									"[[0CURTYPE].[LEVEL01].[20CURTYPE]": "0CURTYPE.LEVEL01.20CURTYPE",
+									"[[0REC_TYPE].[LEVEL01].[20REC_TYPE]": "0REC_TYPE.LEVEL01.20REC_TYPE",
+									"[[0DOC_TYPE].[LEVEL01].[20DOC_TYPE]": "0DOC_TYPE.LEVEL01.20DOC_TYPE",
+									"[[0CO_AREA].[LEVEL01].[20CO_AREA]": "0CO_AREA.LEVEL01.20CO_AREA",
+									"[[Z_LNTP_IN].[LEVEL01].[2Z_LNTP_IN]": "Z_LNTP_IN.LEVEL01.2Z_LNTP_IN",
+									"[[Measures].[ZG_ABSMG]": "ZG_ABSMG",
+									"[[Measures].[ZG_NETSAL]": "ZG_NETSAL",
+									"[[Measures].[ZG_VRPRS]": "ZG_VRPRS",
+									"[[Measures].[ZG_VV100]": "ZG_VV100",
+									"[[Measures].[ZG_VV101]": "ZG_VV101",
+									"[[Measures].[ZG_VV102]": "ZG_VV102",
+									"[[Measures].[ZG_VV104]": "ZG_VV104",
+									"[[Measures].[ZG_VV106]": "ZG_VV106",
+									"[[Measures].[ZG_VV110]": "ZG_VV110",
+									"[[Measures].[ZG_VV111]": "ZG_VV111",
+									"[[Measures].[ZG_VV200]": "ZG_VV200",
+									"[[Measures].[ZG_VV201]": "ZG_VV201",
+									"[[Measures].[ZG_VV202]": "ZG_VV202",
+									"[[Measures].[ZG_VV203]": "ZG_VV203",
+									"[[Measures].[ZG_VV204]": "ZG_VV204",
+									"[[Measures].[ZG_VV205]": "ZG_VV205",
+									"[[Measures].[ZG_VV206]": "ZG_VV206",
+									"[[Measures].[ZG_VV208]": "ZG_VV208",
+									"[[Measures].[ZG_VV209]": "ZG_VV209",
+									"[[Measures].[ZG_VV210]": "ZG_VV210",
+									"[[Measures].[ZG_VV211]": "ZG_VV211",
+									"[[Measures].[ZG_VV212]": "ZG_VV212",
+									"[[Measures].[ZG_VV213]": "ZG_VV213",
+									"[[Measures].[ZG_VV215]": "ZG_VV215",
+									"[[Measures].[ZG_VV216]": "ZG_VV216",
+									"[[Measures].[ZG_VV217]": "ZG_VV217",
+									"[[Measures].[ZG_VV218]": "ZG_VV218",
+									"[[Measures].[ZG_VV220]": "ZG_VV220",
+									"[[Measures].[ZG_VV222]": "ZG_VV222",
+									"[[Measures].[ZG_VV223]": "ZG_VV223",
+									"[[Measures].[ZG_VV224]": "ZG_VV224",
+									"[[Measures].[ZG_VV225]": "ZG_VV225",
+									"[[Measures].[ZG_VV226]": "ZG_VV226",
+									"[[Measures].[ZG_VV231]": "ZG_VV231",
+									"[[Measures].[ZG_VV232]": "ZG_VV232",
+									"[[Measures].[ZG_VV233]": "ZG_VV233",
+									"[[Measures].[ZG_VV234]": "ZG_VV234",
+									"[[Measures].[ZG_VV235]": "ZG_VV235",
+									"[[Measures].[ZG_VV237]": "ZG_VV237",
+									"[[Measures].[ZG_VV238]": "ZG_VV238",
+									"[[Measures].[ZG_VV239]": "ZG_VV239",
+									"[[Measures].[ZG_VV240]": "ZG_VV240",
+									"[[Measures].[ZG_VV241]": "ZG_VV241",
+									"[[Measures].[ZG_VV243]": "ZG_VV243",
+									"[[Measures].[ZG_VV244]": "ZG_VV244",
+									"[[Measures].[ZG_VV249]": "ZG_VV249",
+									"[[Measures].[ZG_VV250]": "ZG_VV250",
+									"[[Measures].[ZG_VV315]": "ZG_VV315",
+									"[[Measures].[ZG_VV800]": "ZG_VV800",
+									"[[Measures].[ZG_VV801]": "ZG_VV801"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "STG_SAPBW_FAIP_C21_DL_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "STG_SAPBW_FAIP_C21_sqldw_import",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "copy_data_from_datalake_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/STG_SAPBW_FAIP_C21_DL_source')]",
+				"[concat(variables('factoryId'), '/datasets/STG_SAPBW_FAIP_C21_sqldw_import')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
 			]
 		},
@@ -22911,6 +23547,693 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/SAP_BW_IR_Capgemini')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21_DL_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": ",",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": false
+					},
+					"fileName": "[parameters('SAPBW_FAIP_C21_DL_folder_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('SAPBW_FAIP_C21_DL_folder_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21_DL_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": {
+						"value": "[parameters('SAPBW_FAIP_C21_DL_target_properties_typeProperties_fileName')]",
+						"type": "Expression"
+					},
+					"folderPath": "[parameters('SAPBW_FAIP_C21_DL_target_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21_mdx_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "SAP_BW_IR_Capgemini",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "RelationalTable",
+				"typeProperties": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/SAP_BW_IR_Capgemini')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21_sqldw_lookup')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"typeProperties": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAPBW_FAIP_C21_DL_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "[concat('[', '0COMP_CODE].[LEVEL01].[20COMP_CODE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0SOLD_TO].[LEVEL01].[20SOLD_TO]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0SHIP_TO].[LEVEL01].[20SHIP_TO]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[20MATERIAL]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0PSTNG_DATE].[LEVEL01].[20PSTNG_DATE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0BILL_TYPE].[LEVEL01].[20BILL_TYPE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0COUNTRY].[LEVEL01].[20COUNTRY]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'ZCATTR2].[LEVEL01].[2ZCATTR2]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'ZBRAND].[LEVEL01].[2ZBRAND]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0CURRENCY].[LEVEL01].[20CURRENCY]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0CURTYPE].[LEVEL01].[20CURTYPE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0REC_TYPE].[LEVEL01].[20REC_TYPE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0DOC_TYPE].[LEVEL01].[20DOC_TYPE]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', '0CO_AREA].[LEVEL01].[20CO_AREA]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Z_LNTP_IN].[LEVEL01].[2Z_LNTP_IN]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_ABSMG]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_NETSAL]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VRPRS]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV100]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV101]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV102]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV104]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV106]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV110]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV111]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV200]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV201]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV202]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV203]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV204]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV205]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV206]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV208]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV209]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV210]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV211]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV212]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV213]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV215]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV216]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV217]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV218]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV220]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV222]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV223]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV224]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV225]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV226]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV231]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV232]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV233]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV234]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV235]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV237]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV238]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV239]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV240]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV241]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV243]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV244]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV249]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV250]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV315]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV800]')]",
+						"type": "String"
+					},
+					{
+						"name": "[concat('[', 'Measures].[ZG_VV801]')]",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"quoteChar": "\"",
+						"nullValue": "",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "[parameters('STG_SAPBW_FAIP_C21_DL_source_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('STG_SAPBW_FAIP_C21_DL_source_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAPBW_FAIP_C21_sqldw_import')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "0COMP_CODE.LEVEL01.20COMP_CODE",
+						"type": "String"
+					},
+					{
+						"name": "0SOLD_TO.LEVEL01.20SOLD_TO",
+						"type": "String"
+					},
+					{
+						"name": "0SHIP_TO.LEVEL01.20SHIP_TO",
+						"type": "String"
+					},
+					{
+						"name": "0MATERIAL.LEVEL01.20MATERIAL",
+						"type": "String"
+					},
+					{
+						"name": "0PSTNG_DATE.LEVEL01.20PSTNG_DATE",
+						"type": "String"
+					},
+					{
+						"name": "0BILL_TYPE.LEVEL01.20BILL_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "0COUNTRY.LEVEL01.20COUNTRY",
+						"type": "String"
+					},
+					{
+						"name": "ZCATTR2.LEVEL01.2ZCATTR2",
+						"type": "String"
+					},
+					{
+						"name": "ZBRAND.LEVEL01.2ZBRAND",
+						"type": "String"
+					},
+					{
+						"name": "0CURRENCY.LEVEL01.20CURRENCY",
+						"type": "String"
+					},
+					{
+						"name": "0CURTYPE.LEVEL01.20CURTYPE",
+						"type": "String"
+					},
+					{
+						"name": "0REC_TYPE.LEVEL01.20REC_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "0DOC_TYPE.LEVEL01.20DOC_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "0CO_AREA.LEVEL01.20CO_AREA",
+						"type": "String"
+					},
+					{
+						"name": "Z_LNTP_IN.LEVEL01.2Z_LNTP_IN",
+						"type": "String"
+					},
+					{
+						"name": "ZG_ABSMG",
+						"type": "String"
+					},
+					{
+						"name": "ZG_NETSAL",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VRPRS",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV100",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV101",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV102",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV104",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV106",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV110",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV111",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV200",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV201",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV202",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV203",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV204",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV205",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV206",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV208",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV209",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV210",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV211",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV212",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV213",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV215",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV216",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV217",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV218",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV220",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV222",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV223",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV224",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV225",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV226",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV231",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV232",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV233",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV234",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV235",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV237",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV238",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV239",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV240",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV241",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV243",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV244",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV249",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV250",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV315",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV800",
+						"type": "String"
+					},
+					{
+						"name": "ZG_VV801",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_sapbw].[FAIP_C21_import]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
