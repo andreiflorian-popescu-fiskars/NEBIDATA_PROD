@@ -1,0 +1,206 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_FAIP_C21')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "get_pstng_dates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[concat('[', 'stg_sapbw].[FAIP_C21_lookup]')]"
+							},
+							"dataset": {
+								"referenceName": "SAPBW_FAIP_C21_sqldw_lookup",
+								"type": "DatasetReference"
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "for_each_pstng_date",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "get_pstng_dates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('get_pstng_dates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "from_c21_to_datalake",
+									"type": "Copy",
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"source": {
+											"type": "RelationalSource",
+											"query": {
+												"value": "WITH\nSET postdate AS {[0PSTNG_DATE].[@{Item().PstngDate}]}\nSET rectype AS {[0REC_TYPE].[F]}\nSET curtype AS {[0CURTYPE].[10]}\nSET coarea AS {[0CO_AREA].[F000]}\n\nSELECT {\n\n[Measures].[ZG_ABSMG],\n[Measures].[ZG_NETSAL],\n[Measures].[ZG_VRPRS],\n[Measures].[ZG_VV100],\n[Measures].[ZG_VV101],\n[Measures].[ZG_VV102],\n[Measures].[ZG_VV104],\n[Measures].[ZG_VV106],\n[Measures].[ZG_VV110],\n[Measures].[ZG_VV111],\n[Measures].[ZG_VV200],\n[Measures].[ZG_VV201],\n[Measures].[ZG_VV202],\n[Measures].[ZG_VV203],\n[Measures].[ZG_VV204],\n[Measures].[ZG_VV205],\n[Measures].[ZG_VV206],\n[Measures].[ZG_VV208],\n[Measures].[ZG_VV209],\n[Measures].[ZG_VV210],\n[Measures].[ZG_VV211],\n[Measures].[ZG_VV212],\n[Measures].[ZG_VV213],\n[Measures].[ZG_VV215],\n[Measures].[ZG_VV216],\n[Measures].[ZG_VV217],\n[Measures].[ZG_VV218],\n[Measures].[ZG_VV220],\n[Measures].[ZG_VV222],\n[Measures].[ZG_VV223],\n[Measures].[ZG_VV224],\n[Measures].[ZG_VV225],\n[Measures].[ZG_VV226],\n[Measures].[ZG_VV231],\n[Measures].[ZG_VV232],\n[Measures].[ZG_VV233],\n[Measures].[ZG_VV234],\n[Measures].[ZG_VV235],\n[Measures].[ZG_VV237],\n[Measures].[ZG_VV238],\n[Measures].[ZG_VV239],\n[Measures].[ZG_VV240],\n[Measures].[ZG_VV241],\n[Measures].[ZG_VV243],\n[Measures].[ZG_VV244],\n[Measures].[ZG_VV249],\n[Measures].[ZG_VV250],\n[Measures].[ZG_VV315],\n[Measures].[ZG_VV800],\n[Measures].[ZG_VV801]\n\n} ON COLUMNS,\n\nNON EMPTY {\n\n[0COMP_CODE].[LEVEL01].MEMBERS *\n[0SOLD_TO].[LEVEL01].MEMBERS *\n[0SHIP_TO].[LEVEL01].MEMBERS *\n[0MATERIAL].[LEVEL01].MEMBERS *\npostdate.MEMBERS *\n[0BILL_TYPE].[LEVEL01].MEMBERS *\n[0COUNTRY].[LEVEL01].MEMBERS *\n[ZCATTR2].[LEVEL01].MEMBERS *\n[ZBRAND].[LEVEL01].MEMBERS *\n[0CURRENCY].[LEVEL01].MEMBERS *\ncurtype.MEMBERS *\nrectype.MEMBERS *\n[0DOC_TYPE].[LEVEL01].MEMBERS *\ncoarea.MEMBERS *\n[Z_LNTP_IN].[LEVEL01].MEMBERS\n}\n\nDIMENSION PROPERTIES \n[0COMP_CODE].[20COMP_CODE],\n[0SOLD_TO].[20SOLD_TO],\n[0SHIP_TO].[20SHIP_TO],\n[0MATERIAL].[20MATERIAL],\n[0PSTNG_DATE].[20PSTNG_DATE],\n[0BILL_TYPE].[20BILL_TYPE],\n[0COUNTRY].[20COUNTRY],\n[ZCATTR2].[2ZCATTR2],\n[ZBRAND].[2ZBRAND],\n[0CURRENCY].[20CURRENCY],\n[0CURTYPE].[20CURTYPE],\n[0REC_TYPE].[20REC_TYPE],\n[0DOC_TYPE].[20DOC_TYPE],\n[0CO_AREA].[20CO_AREA],\n[Z_LNTP_IN].[2Z_LNTP_IN]\n\nON ROWS\nFROM $FAIP_C21\n",
+												"type": "Expression"
+											}
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "SAPBW_FAIP_C21_mdx_source",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "SAPBW_FAIP_C21_DL_target",
+											"type": "DatasetReference"
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "for_each_pstng_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - FAIP C21"
+				}
+			}
+		}
+	]
+}
