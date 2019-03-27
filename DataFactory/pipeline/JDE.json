@@ -83,39 +83,6 @@
 				]
 			},
 			{
-				"name": "GL_Amount_VW",
-				"type": "Copy",
-				"policy": {
-					"timeout": "0.00:10:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"typeProperties": {
-					"source": {
-						"type": "SqlSource",
-						"sqlReaderQuery": "SELECT [ENTITY_ID]\n      ,[ORGANIZATION_ID]\n      ,[YEAR]\n      ,[MONTH]\n      ,[PRODUCT_ID]\n      ,[CUSTOMER_ID_SOLD_TO]\n      ,[HFM_ACCOUNT]\n      ,[HFM_ACCOUNT_DESCRIPTION]\n      ,[JDE_ACCOUNT]\n      ,[JDE_ACCOUNT_DESCRIPTION]\n      ,[AMOUNT]\n      ,[QTY_SHPD]\n  FROM [CIM].[GL_Amount_VW]\nwhere [YEAR] = '2019'"
-					},
-					"sink": {
-						"type": "AzureDataLakeStoreSink"
-					},
-					"enableStaging": false
-				},
-				"inputs": [
-					{
-						"referenceName": "JDE_GL_Amount_VW_source",
-						"type": "DatasetReference"
-					}
-				],
-				"outputs": [
-					{
-						"referenceName": "JDE_GL_Amount_VW_DL_target",
-						"type": "DatasetReference"
-					}
-				]
-			},
-			{
 				"name": "Address_By_Date_F0116_VW",
 				"type": "Copy",
 				"dependsOn": [
@@ -400,7 +367,7 @@
 				"type": "Delete",
 				"dependsOn": [
 					{
-						"activity": "GL_Amount_VW",
+						"activity": "ForEach_GL_Amount_Year",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -419,6 +386,86 @@
 						"type": "DatasetReference"
 					},
 					"enableLogging": false
+				}
+			},
+			{
+				"name": "Lookup_GL_Amount_Year",
+				"description": "Get distinct year's",
+				"type": "Lookup",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "SqlSource",
+						"sqlReaderQuery": "select distinct [Year] from [CIM].[GL_Amount_VW] \norder by 1"
+					},
+					"dataset": {
+						"referenceName": "JDE_GL_Amount_VW_source",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach_GL_Amount_Year",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_GL_Amount_Year",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_GL_Amount_Year').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "GL_Amount",
+							"type": "Copy",
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"source": {
+									"type": "SqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT [ENTITY_ID]\n      ,[ORGANIZATION_ID]\n      ,[YEAR]\n      ,[MONTH]\n      ,[PRODUCT_ID]\n      ,[CUSTOMER_ID_SOLD_TO]\n      ,[HFM_ACCOUNT]\n      ,[HFM_ACCOUNT_DESCRIPTION]\n      ,[JDE_ACCOUNT]\n      ,[JDE_ACCOUNT_DESCRIPTION]\n      ,[AMOUNT]\n      ,[QTY_SHPD]\n  FROM [CIM].[GL_Amount_VW]\nwhere [YEAR] = '@{item().Year}'",
+										"type": "Expression"
+									}
+								},
+								"sink": {
+									"type": "AzureDataLakeStoreSink"
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "JDE_GL_Amount_VW_source",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "JDE_GL_Amount_VW_DL_target",
+									"type": "DatasetReference"
+								}
+							]
+						}
+					]
 				}
 			}
 		],
