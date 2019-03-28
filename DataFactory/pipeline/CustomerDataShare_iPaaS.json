@@ -1,0 +1,297 @@
+{
+	"name": "CustomerDataShare_iPaaS",
+	"properties": {
+		"activities": [
+			{
+				"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
+				"type": "Lookup",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [dbo].[iPaaS-In]"
+					},
+					"dataset": {
+						"referenceName": "iPaaS_in_Fields",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach_Combination",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Copy_Data_From_iPaaS",
+							"type": "Copy",
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"source": {
+									"type": "RestSource",
+									"httpRequestTimeout": "00:01:40",
+									"requestInterval": "00.00:00:00.010"
+								},
+								"sink": {
+									"type": "AzureDataLakeStoreSink"
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "RestCustomerDataShare",
+									"type": "DatasetReference",
+									"parameters": {
+										"UrlParam": {
+											"value": "@item().UrlParam",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "iPaaS_in_CustomerDataShare_Sink",
+									"type": "DatasetReference",
+									"parameters": {
+										"Filename": {
+											"value": "@item().Filename",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Copy Data1",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "Stored Procedure3",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"source": {
+									"type": "AzureDataLakeStoreSource",
+									"recursive": true
+								},
+								"sink": {
+									"type": "SqlDWSink",
+									"allowPolyBase": false,
+									"writeBatchSize": 10000
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"columnMappings": {
+										"Cust": "Customer",
+										"Salesorg": "SalesOrganization",
+										"Distchan": "DistributionChannel",
+										"Id": "Product",
+										"Plc": "Plc",
+										"Date": "Date"
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DL_to_stg_CustomerDataShare_Json",
+									"type": "DatasetReference",
+									"parameters": {
+										"Filename": {
+											"value": "@item().Filename",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "Jason_iPaaS_in",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Stored Procedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Copy_Data_From_iPaaS",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
+								"storedProcedureParameters": {
+									"ColumnName": {
+										"value": "Customer",
+										"type": "String"
+									},
+									"NewDefaultValue": {
+										"value": {
+											"value": "@item().Customer",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SchemaName": {
+										"value": "stg_SAP_ECC",
+										"type": "String"
+									},
+									"TableName": {
+										"value": "Jason_iPaaS_in",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "BIDATA_PROD_SQL_DW",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Stored Procedure2",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Stored Procedure1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
+								"storedProcedureParameters": {
+									"ColumnName": {
+										"value": "SalesOrganization",
+										"type": "String"
+									},
+									"NewDefaultValue": {
+										"value": {
+											"value": "@item().SalesOrganization",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SchemaName": {
+										"value": "stg_SAP_ECC",
+										"type": "String"
+									},
+									"TableName": {
+										"value": "Jason_iPaaS_in",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "BIDATA_PROD_SQL_DW",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Stored Procedure3",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Stored Procedure2",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
+								"storedProcedureParameters": {
+									"ColumnName": {
+										"value": "DistributionChannel",
+										"type": "String"
+									},
+									"NewDefaultValue": {
+										"value": {
+											"value": "@item().DistributionChannel",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SchemaName": {
+										"value": "stg_SAP_ECC",
+										"type": "String"
+									},
+									"TableName": {
+										"value": "Jason_iPaaS_in",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "BIDATA_PROD_SQL_DW",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		]
+	}
+}
