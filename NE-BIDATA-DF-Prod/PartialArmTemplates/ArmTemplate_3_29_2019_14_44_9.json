@@ -1,0 +1,177 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "ne-bidata-df-prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/CopyBrandTrackingTableDW_to_REPORTINGDEV')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "CopyBT_Table",
+						"type": "Copy",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "SqlSink",
+								"writeBatchSize": 10000
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"BrandID": "BrandID",
+									"Brand": "Brand",
+									"IsFiskarsBrand": "IsFiskarsBrand"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BrandTrackingDimBrand",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SinktoREPORTINGDEV_BT_DimBrand",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/BrandTrackingDimBrand')]",
+				"[concat(variables('factoryId'), '/datasets/SinktoREPORTINGDEV_BT_DimBrand')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/FAIP_copy_pipeline_example')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "FAIP_copy",
+						"type": "Copy",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "RelationalSource",
+								"query": "WITH \tSET posting AS {[0PSTNG_DATE].[20190314]}\n\t        SET salesorg AS {[0SALESORG].[FI32]}\nSELECT\n\t{ [Measures].[ZG_NETSAL] } ON COLUMNS,\n\tNON EMPTY\n\t{ posting.MEMBERS *\n\tsalesorg.MEMBERS *\n\t[0SOLD_TO].[LEVEL01].MEMBERS *\n\t[0MATERIAL].[LEVEL01].MEMBERS } \nDIMENSION PROPERTIES\n\t[0SALESORG].[20SALESORG],\n\t[0SOLD_TO].[20SOLD_TO],\n\t[0MATERIAL].[20MATERIAL]\nON ROWS\nFROM $FAIP_C21\nWHERE (\n\t[0REC_TYPE].[F] )"
+							},
+							"sink": {
+								"type": "BlobSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "FAIP_D21",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "FAIP_blob",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BrandTrackingDimBrand')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "BrandID",
+						"type": "Int32"
+					},
+					{
+						"name": "Brand",
+						"type": "String"
+					},
+					{
+						"name": "IsFiskarsBrand",
+						"type": "Byte"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'brand_tracking].[DimBrand]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SinktoREPORTINGDEV_BT_DimBrand')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlTable",
+				"structure": [
+					{
+						"name": "BrandID",
+						"type": "Int32",
+						"precision": 10,
+						"scale": 255
+					},
+					{
+						"name": "Brand",
+						"type": "String",
+						"precision": 255,
+						"scale": 255
+					},
+					{
+						"name": "IsFiskarsBrand",
+						"type": "Byte",
+						"precision": 3,
+						"scale": 255
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'brand_tracking].[DimBrand]')]"
+				}
+			}
+		}
+	]
+}
