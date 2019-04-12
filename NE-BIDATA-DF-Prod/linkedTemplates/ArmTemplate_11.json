@@ -41,6 +41,1390 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/CopyBrandTrackingTableDW_to_REPORTINGDEV')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "CopyBT_Table",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "SqlSink",
+								"writeBatchSize": 10000
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"BrandID": "BrandID",
+									"Brand": "Brand",
+									"IsFiskarsBrand": "IsFiskarsBrand"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BrandTrackingDimBrand",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SinktoREPORTINGDEV_BT_DimBrand",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_DataLakeArchiveAndCleaning')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup\nand empty dailydata folder",
+				"activities": [
+					{
+						"name": "Dailydata_to_archive",
+						"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "Datalake_Dailydata_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Datalake_DailydataBackup_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Empty_dailydata_folder",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Dailydata_to_archive",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Datalake_Dailydata_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_STG_merge_tables')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server and update tables in Azure SQL DW",
+				"activities": [
+					{
+						"name": "Copy_bomwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/BOMWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[bomwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.bomwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"ComponentProductCode": "ComponentProductCode",
+									"Prop_3": "Prop_3",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Bomwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Bomwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_custdscwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "bomwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/CUSTDSCWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[custdscwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[custdscwf_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"CustomerNumber": "CustomerNumber",
+									"CustomerName": "CustomerName",
+									"SalesmanCode": "SalesmanCode",
+									"SalesmanName": "SalesmanName",
+									"SalesGroup": "SalesGroup",
+									"SalesGroupName": "SalesGroupName",
+									"Channel": "Channel",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Custdscwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Custdscwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_masterwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/MASTERWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[masterwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[masterwf_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"Prop_2": "Prop_2",
+									"Prop_3": "Prop_3",
+									"Prop_4": "Prop_4",
+									"ProductDescription": "ProductDescription",
+									"Prop_6": "Prop_6",
+									"Prop_7": "Prop_7",
+									"CurrentAverageCost": "CurrentAverageCost",
+									"Prop_9": "Prop_9",
+									"Prop_10": "Prop_10",
+									"Prop_11": "Prop_11",
+									"Prop_12": "Prop_12",
+									"Prop_13": "Prop_13",
+									"Prop_14": "Prop_14",
+									"Prop_15": "Prop_15",
+									"TotalModelStockQty": "TotalModelStockQty",
+									"Prop_17": "Prop_17",
+									"Prop_18": "Prop_18",
+									"Prop_19": "Prop_19",
+									"StockCategory": "StockCategory",
+									"SalesStockStatus": "SalesStockStatus",
+									"Prop_22": "Prop_22",
+									"Prop_23": "Prop_23",
+									"RecommendedWholesalesSellingPrice": "RecommendedWholesalesSellingPrice",
+									"RecommendedRetailSellingPrice": "RecommendedRetailSellingPrice",
+									"Prop_26": "Prop_26",
+									"GroupCodeAndDescription": "GroupCodeAndDescription",
+									"PatternCodeAndDescription": "PatternCodeAndDescription",
+									"ItemCodeAndDescription": "ItemCodeAndDescription",
+									"Prop_30": "Prop_30",
+									"Prop_31": "Prop_31",
+									"AuProductCode": "AuProductCode",
+									"SupplierCode": "SupplierCode",
+									"BarCode": "BarCode",
+									"Prop_35": "Prop_35",
+									"Prop_36": "Prop_36",
+									"Prop_37": "Prop_37",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Masterwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Masterwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_purordwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "custdscwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/PURORDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[purordwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[purordwf_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"PONumber": "PONumber",
+									"Prop_3": "Prop_3",
+									"OrderDate": "OrderDate",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"OrderQty": "OrderQty",
+									"SupplierCode": "SupplierCode",
+									"Prop_8": "Prop_8",
+									"Prop_9": "Prop_9",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Purordwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Purordwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_recdwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/RECDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[recdwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.recdwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"QtyReceived": "QtyReceived",
+									"Prop_3": "Prop_3",
+									"InvoiceNumber": "InvoiceNumber",
+									"Prop_5": "Prop_5",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Recdwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Recdwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_saleswf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/SALESWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[saleswf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.saleswf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"RetailAccountNumber": "RetailAccountNumber",
+									"Prop_3": "Prop_3",
+									"SalesQtyRetail": "SalesQtyRetail",
+									"SalesValueRetail": "SalesValueRetail",
+									"AuProductCode": "AuProductCode",
+									"Prop_7": "Prop_7",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Saleswf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Saleswf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_slsordwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "saleswf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/SLSORDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[slsordwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.slsordwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"OrderNumber": "OrderNumber",
+									"DatePlaced": "DatePlaced",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"OrderQty": "OrderQty",
+									"CustomerAccountNumber": "CustomerAccountNumber",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Slsordwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Slsordwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_stkintwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "recdwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/STKINTWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[stkintwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.stkintwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"AIProductCode": "AIProductCode",
+									"PONumber": "PONumber",
+									"OrderDate": "OrderDate",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"QtyOutstanding": "QtyOutstanding",
+									"SupplierProductCode": "SupplierProductCode",
+									"CustomerPONumber": "CustomerPONumber",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Stkintwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Stkintwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_stockwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "slsordwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/STOCKWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_cross].[stockwf]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.stockwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"WarehouseStockQty": "WarehouseStockQty",
+									"QtyForPO": "QtyForPO",
+									"Prop_4": "Prop_4",
+									"Prop_5": "Prop_5",
+									"Prop_6": "Prop_6",
+									"Prop_7": "Prop_7",
+									"Prop_8": "Prop_8",
+									"Prop_9": "Prop_9",
+									"AuProductCode": "AuProductCode",
+									"Prop_11": "Prop_11",
+									"Prop_12": "Prop_12",
+									"StockQtyOutlets": "StockQtyOutlets",
+									"StockQtyConcessions": "StockQtyConcessions",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Stockwf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Stockwf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy_retsohwf_to_sqldw",
+						"description": "",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.retsohwf_import;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Retsoh_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Retsoh_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "retsohwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_retsohwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[retsohwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "recdwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_recdwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[recdwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "bomwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_bomwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[bomwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "purordwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_purordwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[purordwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "custdscwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_custdscwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[custdscwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "masterwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_masterwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[masterwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "stockwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_stockwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[stockwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "stkintwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_stkintwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[stkintwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "slsordwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_slsordwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[slsordwf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "saleswf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_saleswf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_cross].[saleswf_merge_import]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "masterwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "purordwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "stockwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "retsohwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "stkintwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/FAIP_D21_STG_V1')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3748,956 +5132,6 @@
 				],
 				"typeProperties": {
 					"tableName": "[concat('[', 'CIM].[Birst_Customer_VW]')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Birst_Item_VW_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "Americas_madbistg01",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"structure": [
-					{
-						"name": "Item Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Product Code",
-						"type": "String"
-					},
-					{
-						"name": "Product Description",
-						"type": "String"
-					},
-					{
-						"name": "Business Category",
-						"type": "String"
-					},
-					{
-						"name": "Product Line",
-						"type": "String"
-					},
-					{
-						"name": "Hierarchy 1",
-						"type": "String"
-					},
-					{
-						"name": "Hierarchy 2",
-						"type": "String"
-					},
-					{
-						"name": "Brand",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[concat('[', 'CIM].[Birst_Item_VW]')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Customer_Master_F03012_VW_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "Americas_madbistg01",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"structure": [
-					{
-						"name": "Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Company",
-						"type": "String"
-					},
-					{
-						"name": "GL Class",
-						"type": "String"
-					},
-					{
-						"name": "Business Unit AR Default",
-						"type": "String"
-					},
-					{
-						"name": "Object AR Default",
-						"type": "String"
-					},
-					{
-						"name": "Subsidiary AR Default",
-						"type": "String"
-					},
-					{
-						"name": "AR Model Document Company",
-						"type": "String"
-					},
-					{
-						"name": "AR Model JE Document",
-						"type": "Decimal"
-					},
-					{
-						"name": "AR Model JE Document Type",
-						"type": "String"
-					},
-					{
-						"name": "Currency Code",
-						"type": "String"
-					},
-					{
-						"name": "Tax RateArea",
-						"type": "String"
-					},
-					{
-						"name": "Tax Expl Code",
-						"type": "String"
-					},
-					{
-						"name": "Credit Limit",
-						"type": "Decimal"
-					},
-					{
-						"name": "Hold Invoices",
-						"type": "String"
-					},
-					{
-						"name": "Payment Terms AR",
-						"type": "String"
-					},
-					{
-						"name": "Send Statement To",
-						"type": "String"
-					},
-					{
-						"name": "Payment Instrument",
-						"type": "String"
-					},
-					{
-						"name": "Print Statement (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Alternate Payor",
-						"type": "Decimal"
-					},
-					{
-						"name": "Auto Reciept (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Send Invoice to",
-						"type": "String"
-					},
-					{
-						"name": "Ledger Inq Sequence",
-						"type": "String"
-					},
-					{
-						"name": "Auto Reciept Agorithm",
-						"type": "String"
-					},
-					{
-						"name": "Statement Cycle",
-						"type": "String"
-					},
-					{
-						"name": "Balance ForwarOpen Item",
-						"type": "String"
-					},
-					{
-						"name": "Temporary Credit Message",
-						"type": "String"
-					},
-					{
-						"name": "Credit Check Handling Code",
-						"type": "String"
-					},
-					{
-						"name": "Date of Last Credit Review",
-						"type": "Decimal"
-					},
-					{
-						"name": "Delinquency Notice",
-						"type": "String"
-					},
-					{
-						"name": "Last Reviewed by",
-						"type": "String"
-					},
-					{
-						"name": "Recall for Review Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Days Sales Outstanding",
-						"type": "Decimal"
-					},
-					{
-						"name": "Credit Manager",
-						"type": "String"
-					},
-					{
-						"name": "Collection Manager",
-						"type": "String"
-					},
-					{
-						"name": "No. of Dunning Letters Sent",
-						"type": "Decimal"
-					},
-					{
-						"name": "Last Dunning Letter Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Number of Reminders to Send",
-						"type": "String"
-					},
-					{
-						"name": "Collection Report (YN)",
-						"type": "String"
-					},
-					{
-						"name": "No. of Reminders Sent 1",
-						"type": "Decimal"
-					},
-					{
-						"name": "No. of Reminders Sent 2",
-						"type": "Decimal"
-					},
-					{
-						"name": "No. of Reminders Sent 3",
-						"type": "Decimal"
-					},
-					{
-						"name": "No. of Invoices to Collection Report",
-						"type": "Decimal"
-					},
-					{
-						"name": "Apply Finance Charges",
-						"type": "String"
-					},
-					{
-						"name": "Apply Finance Charge Days",
-						"type": "Decimal"
-					},
-					{
-						"name": "Percentage Factor",
-						"type": "Decimal"
-					},
-					{
-						"name": "Crt Finance Chrg Entries (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Pending Cash Reciepts",
-						"type": "String"
-					},
-					{
-						"name": "Last Statement Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Date of First Invoice",
-						"type": "Decimal"
-					},
-					{
-						"name": "Last Invoice Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "ABC Code Sales",
-						"type": "String"
-					},
-					{
-						"name": "ABC Code Margins",
-						"type": "String"
-					},
-					{
-						"name": "ABC Code Average Days",
-						"type": "String"
-					},
-					{
-						"name": "Financial Stmts On Hand",
-						"type": "Decimal"
-					},
-					{
-						"name": "Date Last Paid",
-						"type": "Decimal"
-					},
-					{
-						"name": "Dun & Bradstreet",
-						"type": "String"
-					},
-					{
-						"name": "Dun & Bradstreet Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "TRW Rating",
-						"type": "String"
-					},
-					{
-						"name": "TRW Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Average Days Late",
-						"type": "Decimal"
-					},
-					{
-						"name": "Currency Code AB Amounts",
-						"type": "String"
-					},
-					{
-						"name": "Amount Due",
-						"type": "Decimal"
-					},
-					{
-						"name": "Prior Year Finance Charges",
-						"type": "Decimal"
-					},
-					{
-						"name": "YTD Finance Charges",
-						"type": "Decimal"
-					},
-					{
-						"name": "Invoiced This Year",
-						"type": "Decimal"
-					},
-					{
-						"name": "Invoiced Prior Year",
-						"type": "Decimal"
-					},
-					{
-						"name": "High Balance",
-						"type": "Decimal"
-					},
-					{
-						"name": "Last Applied Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "Address Book Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "AddressBook Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "Open Order Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "Maximum Order Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "Minimum Order Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "YeartoDate Orders",
-						"type": "Decimal"
-					},
-					{
-						"name": "Prior Year Orders",
-						"type": "Decimal"
-					},
-					{
-						"name": "Person Opening Account",
-						"type": "String"
-					},
-					{
-						"name": "Date Account Opened",
-						"type": "Decimal"
-					},
-					{
-						"name": "Related Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Billing Address Type",
-						"type": "String"
-					},
-					{
-						"name": "Customer Price Group",
-						"type": "String"
-					},
-					{
-						"name": "Order Template",
-						"type": "String"
-					},
-					{
-						"name": "Trade Discount",
-						"type": "Decimal"
-					},
-					{
-						"name": "Print Message",
-						"type": "String"
-					},
-					{
-						"name": "Exempt From Credit Hold",
-						"type": "String"
-					},
-					{
-						"name": "Hold Orders Code",
-						"type": "String"
-					},
-					{
-						"name": "Route Code",
-						"type": "String"
-					},
-					{
-						"name": "Routed?",
-						"type": "String"
-					},
-					{
-						"name": "Zone Number",
-						"type": "String"
-					},
-					{
-						"name": "Carrier Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Delivery Instructions",
-						"type": "String"
-					},
-					{
-						"name": "DeliveryInstructions",
-						"type": "String"
-					},
-					{
-						"name": "Transit Days",
-						"type": "Decimal"
-					},
-					{
-						"name": "Freight Handling Code",
-						"type": "String"
-					},
-					{
-						"name": "Apply Freight (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Partial Shipments Allowed (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Substitutes Allowed (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Backorders Allowed (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Customer PO Required",
-						"type": "String"
-					},
-					{
-						"name": "Priority Processing Code",
-						"type": "String"
-					},
-					{
-						"name": "Credit Check Level",
-						"type": "String"
-					},
-					{
-						"name": "Invoice Copies",
-						"type": "String"
-					},
-					{
-						"name": "Invoice Consolidation",
-						"type": "String"
-					},
-					{
-						"name": "Billing Frequency",
-						"type": "String"
-					},
-					{
-						"name": "Next Invoice Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "License Expiration Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Price Pick List (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Merge Orders (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Commission Code 1",
-						"type": "Decimal"
-					},
-					{
-						"name": "Commission Rate 1",
-						"type": "Decimal"
-					},
-					{
-						"name": "Commission Code 2",
-						"type": "Decimal"
-					},
-					{
-						"name": "Commission Rate 2",
-						"type": "Decimal"
-					},
-					{
-						"name": "Pallet Control",
-						"type": "String"
-					},
-					{
-						"name": "Volume Display UM",
-						"type": "String"
-					},
-					{
-						"name": "Weight Display UM",
-						"type": "String"
-					},
-					{
-						"name": "Batch Processing Mode",
-						"type": "String"
-					},
-					{
-						"name": "Item Type Identifier",
-						"type": "String"
-					},
-					{
-						"name": "Customer Type Identifier",
-						"type": "String"
-					},
-					{
-						"name": "Quantity Decimals",
-						"type": "Decimal"
-					},
-					{
-						"name": "Amount Decimals",
-						"type": "Decimal"
-					},
-					{
-						"name": "Delivery Note (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Item Restrictions",
-						"type": "String"
-					},
-					{
-						"name": "Partial Order Shipments Allowed (YN)",
-						"type": "String"
-					},
-					{
-						"name": "COA Print (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Special Instructions 03",
-						"type": "String"
-					},
-					{
-						"name": "Special Instructions 04",
-						"type": "String"
-					},
-					{
-						"name": "Special Instructions 05",
-						"type": "String"
-					},
-					{
-						"name": "User Reserved Code",
-						"type": "String"
-					},
-					{
-						"name": "User Reserved Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Reference",
-						"type": "String"
-					},
-					{
-						"name": "Sales Price Based on Date",
-						"type": "String"
-					},
-					{
-						"name": "Adjustment Schedule",
-						"type": "String"
-					},
-					{
-						"name": "Adjustment on Invoice",
-						"type": "String"
-					},
-					{
-						"name": "Send Method",
-						"type": "String"
-					},
-					{
-						"name": "Policy Number (Internal)",
-						"type": "Decimal"
-					},
-					{
-						"name": "Deduction Manager",
-						"type": "Decimal"
-					},
-					{
-						"name": "Auto Reciepts Execution List",
-						"type": "String"
-					},
-					{
-						"name": "Aministration Credit Limit",
-						"type": "Decimal"
-					},
-					{
-						"name": "Category Code 1 (Market Channel)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 2 (Global Top 30)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 3 (US Top 30)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 4 (Global Region)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 5 (US Region)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 6 (Minority Code)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 7 (1099 Reporting)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 8",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 9",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 10",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 11 (Div Customer Ranking)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 12 (Div Market Channel)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 13 (Sales Manager)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 14 (Sales Rep - SuubAcct)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 15 (Div Top 20)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 16 (Special Tracking)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 17 (Divisional Code 2)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 18 (Divisional Code 3)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 19 (Divisional Code 4)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 20 (Divisional Code 5)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 21",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 22",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 23",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 24",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 25",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 26 (Physical Location)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 27",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 28 (Traveler)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 29",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 30",
-						"type": "String"
-					},
-					{
-						"name": "Shipping Label Program",
-						"type": "String"
-					},
-					{
-						"name": "Shipping Label Version",
-						"type": "String"
-					},
-					{
-						"name": "Configuration Pick and Pack",
-						"type": "String"
-					},
-					{
-						"name": "Configuration Standard Carton Pack",
-						"type": "String"
-					},
-					{
-						"name": "Default Configuration",
-						"type": "String"
-					},
-					{
-						"name": "Requires Packaging Code",
-						"type": "String"
-					},
-					{
-						"name": "Requires Weight Code",
-						"type": "String"
-					},
-					{
-						"name": "Default Identification Code Qualifier 1",
-						"type": "String"
-					},
-					{
-						"name": "Default Identification Code Qualifier 2",
-						"type": "String"
-					},
-					{
-						"name": "Requires Identification Code 1",
-						"type": "String"
-					},
-					{
-						"name": "Requires Identification Code 2",
-						"type": "String"
-					},
-					{
-						"name": "Requires Transportation Method",
-						"type": "String"
-					},
-					{
-						"name": "Requires Routing",
-						"type": "String"
-					},
-					{
-						"name": "Requires Equipment",
-						"type": "String"
-					},
-					{
-						"name": "Requires Reference Number 1",
-						"type": "String"
-					},
-					{
-						"name": "Default Reference Number Qualifier 1",
-						"type": "String"
-					},
-					{
-						"name": "Default Identification Code Qualifier",
-						"type": "String"
-					},
-					{
-						"name": "Requires Reference Number 2",
-						"type": "String"
-					},
-					{
-						"name": "User ID",
-						"type": "String"
-					},
-					{
-						"name": "Program ID",
-						"type": "String"
-					},
-					{
-						"name": "Date Updated",
-						"type": "Decimal"
-					},
-					{
-						"name": "Time Last Updated",
-						"type": "Decimal"
-					},
-					{
-						"name": "Work Station ID",
-						"type": "String"
-					},
-					{
-						"name": "Purge Flag",
-						"type": "String"
-					},
-					{
-						"name": "Bypass Audit Logging",
-						"type": "String"
-					},
-					{
-						"name": "Buying Segment Code",
-						"type": "String"
-					},
-					{
-						"name": "Allow Shipping Of Held Lots",
-						"type": "String"
-					},
-					{
-						"name": "Preference Schedule",
-						"type": "String"
-					},
-					{
-						"name": "OP Business Objective",
-						"type": "String"
-					},
-					{
-						"name": "APS Business Unit",
-						"type": "String"
-					},
-					{
-						"name": "Local Channel Description",
-						"type": "String"
-					},
-					{
-						"name": "Global Channel",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[concat('[', 'CIM].[Customer_Master_F03012_VW]')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_GL_Amount_VW_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "Americas_madbistg01",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"structure": [
-					{
-						"name": "ENTITY_ID",
-						"type": "String"
-					},
-					{
-						"name": "ORGANIZATION_ID",
-						"type": "String"
-					},
-					{
-						"name": "YEAR",
-						"type": "String"
-					},
-					{
-						"name": "MONTH",
-						"type": "String"
-					},
-					{
-						"name": "PRODUCT_ID",
-						"type": "String"
-					},
-					{
-						"name": "CUSTOMER_ID_SOLD_TO",
-						"type": "String"
-					},
-					{
-						"name": "HFM_ACCOUNT",
-						"type": "String"
-					},
-					{
-						"name": "HFM_ACCOUNT_DESCRIPTION",
-						"type": "String"
-					},
-					{
-						"name": "JDE_ACCOUNT",
-						"type": "String"
-					},
-					{
-						"name": "JDE_ACCOUNT_DESCRIPTION",
-						"type": "String"
-					},
-					{
-						"name": "AMOUNT",
-						"type": "Decimal"
-					},
-					{
-						"name": "QTY_SHPD",
-						"type": "Decimal"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[concat('[', 'CIM].[GL_Amount_VW]')]"
 				}
 			},
 			"dependsOn": []
