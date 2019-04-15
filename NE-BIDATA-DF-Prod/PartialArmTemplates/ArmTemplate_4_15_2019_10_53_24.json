@@ -1,0 +1,1621 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_STG')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Extract data from MDS to Azure datalake",
+				"activities": [
+					{
+						"name": "SECU_BU_Person",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person_DL_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "SECU_HFMEntity_Person",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SECU_BU_Person",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person_DL_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "MAP_FiskarsERP_HFMEntity",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SECU_HFMEntity_Person",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity_DL_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MAP_FiskarsERP_HFMEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_BU_Person')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_BU_Person_DL_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_HFMEntity_Person')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_HFMEntity_Person_DL_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_FiskarsERP_HFMEntity')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_FiskarsERP_HFMEntity_DL_target')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_FiskarsERP_HFMEntity')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "SqlServerTable",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "Int32"
+					},
+					{
+						"name": "MUID",
+						"type": "Guid"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "Int32"
+					},
+					{
+						"name": "SAP Company Code",
+						"type": "String"
+					},
+					{
+						"name": "Channel_IsInternal",
+						"type": "String"
+					},
+					{
+						"name": "Export_Local",
+						"type": "Decimal"
+					},
+					{
+						"name": "Channel",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_country",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_customer_id",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'mdm].[v_CIM_MAPFiskarsERPHFMEntity_Leafs]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_FiskarsERP_HFMEntity_DL_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_MAP_FiskarsERP_HFMEntity_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_BU_Person')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "SqlServerTable",
+				"structure": [
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "String"
+					},
+					{
+						"name": "ROOT",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Code",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Name",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "COMMON Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_Name",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'mdm].[v_CIM_Security_BU_Person]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_BU_Person_DL_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_SECU_BU_Person_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_HFMEntity_Person')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "SqlServerTable",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "Int32"
+					},
+					{
+						"name": "MUID",
+						"type": "Guid"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "Int32"
+					},
+					{
+						"name": "Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "Person_Name",
+						"type": "String"
+					},
+					{
+						"name": "Person_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "HFMEntity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFMEntity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFMEntity_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'mdm].[v_CIM_Security_HFMEntity_Person]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_HFMEntity_Person_DL_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_SECU_HFMEntity_Person_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_STG_merge_tables')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_gmd].[MDS_MAP_FiskarsERP_HFMEntity_Leaf];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"ID": "ID",
+									"MUID": "MUID",
+									"VersionName": "VersionName",
+									"VersionNumber": "VersionNumber",
+									"Version_ID": "Version_ID",
+									"VersionFlag": "VersionFlag",
+									"Name": "Name",
+									"Code": "Code",
+									"ChangeTrackingMask": "ChangeTrackingMask",
+									"SAP Company Code": "SAP Company Code",
+									"Channel_IsInternal": "Channel_IsInternal",
+									"Export_Local": "Export_Local",
+									"Channel": "Channel",
+									"Sold_to_country": "Sold_to_country",
+									"Sold_to_customer_id": "Sold_to_customer_id",
+									"HFM Entity_Code": "HFM Entity_Code",
+									"HFM Entity_Name": "HFM Entity_Name",
+									"HFM Entity_ID": "HFM Entity_ID",
+									"EnterDateTime": "EnterDateTime",
+									"EnterUserName": "EnterUserName",
+									"EnterVersionNumber": "EnterVersionNumber",
+									"LastChgDateTime": "LastChgDateTime",
+									"LastChgUserName": "LastChgUserName",
+									"LastChgVersionNumber": "LastChgVersionNumber",
+									"ValidationStatus": "ValidationStatus"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity_DL_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity_sqldw_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "MDS_SECU_BU_Person_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_gmd].[MDS_SECU_BU_Person_Leaf];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"VersionName": "VersionName",
+									"VersionNumber": "VersionNumber",
+									"Version_ID": "Version_ID",
+									"VersionFlag": "VersionFlag",
+									"Hierarchy": "Hierarchy",
+									"ROOT": "ROOT",
+									"Business Unit (mapped via SECU BU_Person.Person)_ID": "Business Unit (mapped via SECU BU_Person.Person)_ID",
+									"Business Unit (mapped via SECU BU_Person.Person)_Code": "Business Unit (mapped via SECU BU_Person.Person)_Code",
+									"Business Unit (mapped via SECU BU_Person.Person)_Name": "Business Unit (mapped via SECU BU_Person.Person)_Name",
+									"COMMON Person_ID": "COMMON Person_ID",
+									"COMMON Person_Code": "COMMON Person_Code",
+									"COMMON Person_Name": "COMMON Person_Name"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person_DL_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person_sqldw_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "MDS_SECU_HFMEntity_Person_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_gmd].[MDS_SECU_HFMEntity_Person_Leaf];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"ID": "ID",
+									"MUID": "MUID",
+									"VersionName": "VersionName",
+									"VersionNumber": "VersionNumber",
+									"Version_ID": "Version_ID",
+									"VersionFlag": "VersionFlag",
+									"Name": "Name",
+									"Code": "Code",
+									"ChangeTrackingMask": "ChangeTrackingMask",
+									"Person_Code": "Person_Code",
+									"Person_Name": "Person_Name",
+									"Person_ID": "Person_ID",
+									"HFMEntity_Code": "HFM Entity_Code",
+									"HFMEntity_Name": "HFM Entity_Name",
+									"HFMEntity_ID": "HFM Entity_ID",
+									"EnterDateTime": "EnterDateTime",
+									"EnterUserName": "EnterUserName",
+									"EnterVersionNumber": "EnterVersionNumber",
+									"LastChgDateTime": "LastChgDateTime",
+									"LastChgUserName": "LastChgUserName",
+									"LastChgVersionNumber": "LastChgVersionNumber",
+									"ValidationStatus": "ValidationStatus"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person_DL_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person_sqldw_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_SECU_BU_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_SECU_HFMEntity_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_FiskarsERP_HFMEntity_DL_source')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_FiskarsERP_HFMEntity_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_BU_Person_DL_source')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_BU_Person_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_HFMEntity_Person_DL_source')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_SECU_HFMEntity_Person_sqldw_target')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_FiskarsERP_HFMEntity_DL_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "String"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "String"
+					},
+					{
+						"name": "SAP Company Code",
+						"type": "String"
+					},
+					{
+						"name": "Channel_IsInternal",
+						"type": "String"
+					},
+					{
+						"name": "Export_Local",
+						"type": "String"
+					},
+					{
+						"name": "Channel",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_country",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_customer_id",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_ID",
+						"type": "String"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "String"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "String"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"quoteChar": "\"",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_MAP_FiskarsERP_HFMEntity_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_FiskarsERP_HFMEntity_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "Int32"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "Int32"
+					},
+					{
+						"name": "SAP Company Code",
+						"type": "String"
+					},
+					{
+						"name": "Channel_IsInternal",
+						"type": "String"
+					},
+					{
+						"name": "Export_Local",
+						"type": "String"
+					},
+					{
+						"name": "Channel",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_country",
+						"type": "String"
+					},
+					{
+						"name": "Sold_to_customer_id",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_gmd].[MDS_MAP_FiskarsERP_HFMEntity_Leaf]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_BU_Person_DL_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "String"
+					},
+					{
+						"name": "ROOT",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_ID",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Code",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Name",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_ID",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_Name",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"quoteChar": "\"",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_SECU_BU_Person_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_BU_Person_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "String"
+					},
+					{
+						"name": "ROOT",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Code",
+						"type": "String"
+					},
+					{
+						"name": "Business Unit (mapped via SECU BU_Person.Person)_Name",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "COMMON Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "COMMON Person_Name",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_gmd].[MDS_SECU_BU_Person_Leaf]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_HFMEntity_Person_DL_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "String"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "String"
+					},
+					{
+						"name": "Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "Person_Name",
+						"type": "String"
+					},
+					{
+						"name": "Person_ID",
+						"type": "String"
+					},
+					{
+						"name": "HFMEntity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFMEntity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFMEntity_ID",
+						"type": "String"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "String"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "String"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"quoteChar": "\"",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "MDS_SECU_HFMEntity_Person_Leaf.txt",
+					"folderPath": "GlobalMasterData/CIM-MDS"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_SECU_HFMEntity_Person_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "ID",
+						"type": "Int32"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "Version_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "Int32"
+					},
+					{
+						"name": "Person_Code",
+						"type": "String"
+					},
+					{
+						"name": "Person_Name",
+						"type": "String"
+					},
+					{
+						"name": "Person_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "HFM Entity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity_ID",
+						"type": "Int32"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "DateTime"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "Int32"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_gmd].[MDS_SECU_HFMEntity_Person_Leaf]')]"
+				}
+			}
+		}
+	]
+}
