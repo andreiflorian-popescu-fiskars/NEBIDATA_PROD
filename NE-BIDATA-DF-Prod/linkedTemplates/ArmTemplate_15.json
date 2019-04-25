@@ -13,6 +13,1198 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/BPIP_M02_demand_forecast_DATALAKE')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "This is still under construction",
+				"activities": [
+					{
+						"name": "copy_sales_org_to_datalake",
+						"description": "Copies sales org data from SAP BW to data lake.",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Destination",
+								"value": "sapbwextract/BPIP_M02/master/sales_org.csv"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "RelationalSource",
+								"query": "SELECT\n\t{ [0SALESORG].[LEVEL01].MEMBERS } \nDIMENSION PROPERTIES \n[0SALESORG].[20SALESORG],\n[0SALESORG].[10SALESORG]\nON ROWS\nFROM $BPIP_M02"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_sapbw_sales_org_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_sales_org_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "copy_sales_org_to_sqldw",
+						"description": "Copies data from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_sales_org_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "sapbwextract/BPIP_M02/master/sales_org.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "[concat('[', 'stg_sapbw].[BPIP_M02_sales_org]')]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE [stg_sapbw].[BPIP_M02_sales_org]"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"Prop_0": "0SALESORG.LEVEL01.20SALESORG",
+									"Prop_1": "0SALESORG.LEVEL01.10SALESORG"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_sales_org_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_sqldw_sales_org_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sqldw_sales_org_merge",
+						"description": "Runs stored procedure ([stg_sapbw].[BPIP_M02_sales_org_merge]). This merges the data to final sales org table.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "copy_sales_org_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_sapbw].[BPIP_M02_sales_org_merge]')]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "sqldw_get_lookup_table",
+						"description": "Date = the month you want to return, pass date as 'yyyy-mm-dd', will be transformed to yyyymm.\nSnapshotMonth = defines the forecast period when the forecast was done. Default = '#', meaning the current period. Otherwise in format 'yyyymm' for past periods.\nMonths = defines how many months rolling forecast you want to return. Default = 12.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "sqldw_sales_org_merge",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[concat('[', 'stg_sapbw].[BPIP_M02_lookup]')]",
+								"storedProcedureParameters": {
+									"date": {
+										"type": "String",
+										"value": {
+											"value": "@utcnow()",
+											"type": "Expression"
+										}
+									},
+									"months": {
+										"type": "Int32",
+										"value": "12"
+									},
+									"snapshotmonth": {
+										"type": "String",
+										"value": "#"
+									}
+								}
+							},
+							"dataset": {
+								"referenceName": "BPIP_M02_sqldw_lookup_tbl_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "for_each_loop_for_lookup_table",
+						"description": "Uses lookup table values to loop the query in small batches.",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "sqldw_get_lookup_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('sqldw_get_lookup_table').output.value",
+								"type": "Expression"
+							},
+							"batchCount": 20,
+							"activities": [
+								{
+									"name": "copy_forecasts_from_sapbb_to_datalake",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RelationalSource",
+											"query": {
+												"value": "WITH \n\tSET sales_orgs AS \n\t{ [0SALESORG].[@{item().SalesOrganization}] }\n\tSET period AS {\n\t[0CALMONTH].[@{item().YearMonth}] }\nSELECT\n\t{ [Measures].[ZSALFC],\n\t[Measures].[ZTSTATFCV] } ON COLUMNS,\n\tNON EMPTY { \n\t[ZSNAPMON].[LEVEL01].MEMBERS *\t\n\tperiod.MEMBERS *\n\tsales_orgs.MEMBERS *\n\t[0DISTR_CHAN].[LEVEL01].MEMBERS *\n\t[ZPLANCUST].[LEVEL01].MEMBERS *\n\t[0MATERIAL].[LEVEL01].MEMBERS *\n\t[0CURRENCY].[LEVEL01].MEMBERS } \nDIMENSION PROPERTIES \n\t[ZSNAPMON].[2ZSNAPMON],\n        [0SALESORG].[20SALESORG],\n        [0DISTR_CHAN].[20DISTR_CHAN],\n\t[ZPLANCUST].[2ZPLANCUST],\n\t[0MATERIAL].[20MATERIAL],\n\t[0CURRENCY].[20CURRENCY]\n \tON ROWS\nFROM $BPIP_M02\nWHERE ( \n        [ZSNAPMON].[@{item().SnapshotMonth}], \n        [0FISCVARNT].[Z1],\n        [0APO_PLVERS].[000])",
+												"type": "Expression"
+											}
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false,
+										"dataIntegrationUnits": 0
+									},
+									"inputs": [
+										{
+											"referenceName": "BPIP_M02_sapbw_forecast_source",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "BPIP_M02_datalake_forecast_target",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "copy_datalake_to_sqldw",
+						"description": "Copy monthly forecast files to sql dw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "for_each_loop_for_lookup_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE [stg_sapbw].[BPIP_M02_demand_forecast]"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"Prop_0": "ZSNAPMON.LEVEL01.2ZSNAPMON",
+									"Prop_1": "0CALMONTH.LEVEL01.MEMBER_CAPTION",
+									"Prop_2": "0SALESORG.LEVEL01.20SALESORG",
+									"Prop_3": "0DISTR_CHAN.LEVEL01.20DISTR_CHAN",
+									"Prop_4": "ZPLANCUST.LEVEL01.2ZPLANCUST",
+									"Prop_5": "0MATERIAL.LEVEL01.20MATERIAL",
+									"Prop_6": "0CURRENCY.LEVEL01.20CURRENCY",
+									"Prop_7": "Measures.ZSALFC",
+									"Prop_8": "Measures.ZTSTATFCV"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_forecast_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_sqldw_forecast_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sqldw_forecast_merge",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "copy_datalake_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'stg_sapbw].[BPIP_M02_demand_forecast_merge]')]",
+							"storedProcedureParameters": {
+								"SnapshotMonth": {
+									"value": {
+										"value": "@{activity('sqldw_get_lookup_table').output.value[0].LoadDate}",
+										"type": "Expression"
+									},
+									"type": "Int"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - Demand Forecast"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Brand_Tracking_MDS')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MDS_Secu_Category_Person_datalake",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Secu_Category_Person",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Secu_Category_Person_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Secu_Category_Person_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Secu_Category_Person_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_brand_tracking].[MDS_Secu_Category_Person_Leaf];"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Secu_Category_Person_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Secu_Category_Person_sqldw",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Secu_Country_Person_datalake",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Secu_Country_Person",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Secu_Country_Person_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Secu_Country_Person_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Secu_Country_Person_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_brand_tracking].[MDS_Secu_Country_Person_Leaf];"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Secu_Country_Person_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Secu_Country_Person_sqldw",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_STG_ftp')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server to datalake",
+				"activities": [
+					{
+						"name": "Ftp_purordwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_bomwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/PURORDWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Purordwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Purordwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_bomwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_recdwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/BOMWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Bomwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Bomwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_custdscwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_purordwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/CUSTDSCWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Custdscwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Custdscwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_masterwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_custdscwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/MASTERWF-20181109170308.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Masterwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Masterwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_recdwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_retsohwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/RECDWF-20181112170238.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Recdwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Recdwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_stockwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_masterwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/STOCKWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Stockwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Stockwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_stkintwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_stockwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/STKINTWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Stkintwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Stkintwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_slsordwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_stkintwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/SLSORDWF-20181026171220.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Slsordwf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Slsordwf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_saleswf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_slsordwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/SALESWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Saleswf_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Saleswf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Ftp_retsohwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Retsoh_ftp_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Retsoh_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Ftp_saleswf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerDataShare_iPaaS')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -2646,7 +3838,9 @@
 				},
 				"annotations": []
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Cross_STG_ftp')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/FAIP_C21_MASTER')]",
