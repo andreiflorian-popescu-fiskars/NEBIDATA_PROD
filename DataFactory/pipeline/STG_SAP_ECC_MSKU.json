@@ -1,0 +1,188 @@
+{
+	"name": "STG_SAP_ECC_MSKU",
+	"properties": {
+		"activities": [
+			{
+				"name": "from_datalake_to_sqldw",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "AzureDataLakeStoreSource",
+						"recursive": false
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowPolyBase": true,
+						"writeBatchSize": 10000,
+						"preCopyScript": "truncate table [stg_SAP_ECC].[MSKU];",
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						}
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_BlobStorage",
+							"type": "LinkedServiceReference"
+						},
+						"path": "temppolybasecontainer"
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"columnMappings": {
+							"MANDT": "MANDT",
+							"MATNR": "MATNR",
+							"WERKS": "WERKS",
+							"CHARG": "CHARG",
+							"SOBKZ": "SOBKZ",
+							"KUNNR": "KUNNR",
+							"LFGJA": "LFGJA",
+							"LFMON": "LFMON",
+							"KUSPR": "KUSPR",
+							"KULAB": "KULAB",
+							"KUINS": "KUINS",
+							"KUVLA": "KUVLA",
+							"KUVIN": "KUVIN",
+							"KUILL": "KUILL",
+							"KUILQ": "KUILQ",
+							"KUVLL": "KUVLL",
+							"KUVLQ": "KUVLQ",
+							"KUFLL": "KUFLL",
+							"KUFLQ": "KUFLQ",
+							"KUDLL": "KUDLL",
+							"KUEIN": "KUEIN",
+							"KUVEI": "KUVEI",
+							"ERSDA": "ERSDA",
+							"KUJIN": "KUJIN",
+							"KURUE": "KURUE",
+							"KUUML": "KUUML"
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SAP_ECC_MSKU_datalake_source",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SAP_ECC_MSKU_sqldw_target",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": "[stg_SAP_ECC].[MSKU]",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "from_datalake_to_sqldw",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "SAP ECC"
+		}
+	}
+}
