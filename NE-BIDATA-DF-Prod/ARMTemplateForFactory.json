@@ -1141,7 +1141,7 @@
 		},
 		"RestCustomerDataShare_IBM_properties_typeProperties_url": {
 			"type": "string",
-			"defaultValue": "https://provide-eu.castiron.ibmcloud.com/env/Test/Hybris/GetProductAssortment"
+			"defaultValue": "https://provide-eu.castiron.ibmcloud.com/env/Test/GetAssortmentByCustomer"
 		},
 		"RestCustomerDataShare_IBM_properties_typeProperties_userName": {
 			"type": "string",
@@ -9820,7 +9820,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlDWSource",
-								"sqlReaderQuery": "  select top 1 '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=False' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [dbo].[iPaaS-In]"
+								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [dbo].[iPaaS-In] where Customer = '0000466088'"
 							},
 							"dataset": {
 								"referenceName": "iPaaS_in_Fields",
@@ -10097,6 +10097,63 @@
 											"parameters": {}
 										}
 									]
+								},
+								{
+									"name": "Copy Data1",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "DB_vienti",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlSource",
+											"sqlReaderQuery": "declare @JsonData nvarchar(max)\n\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData)\n\n\n \n\n\nselect json_value(products.value,'$.Id') ProductId, json_value(plcdates.value, '$.plc') Plc, json_value(plcdates.value, '$.date') date, NULL as empty1, NULL as empty2\n, NULL as empty3\nfrom OPENJSON(@JsonData, '$.Products') as products \n\nCross Apply OPENJSON(products.value,'$.plcdates') plcdates"
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": false,
+											"writeBatchSize": 10000
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"columnMappings": {
+												"empty1": "Customer",
+												"empty2": "SalesOrganization",
+												"empty3": "DistributionChannel",
+												"ProductId": "Product",
+												"Plc": "Plc",
+												"date": "Date"
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable2",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "Ipaas_in_from_DB",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
 								}
 							]
 						}
@@ -10110,7 +10167,9 @@
 				"[concat(variables('factoryId'), '/datasets/iPaaS_in_CustomerDataShare_Sink')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
 				"[concat(variables('factoryId'), '/datasets/DL_to_stg_CustomerDataShare_Json')]",
-				"[concat(variables('factoryId'), '/datasets/AzureSqlTable1')]"
+				"[concat(variables('factoryId'), '/datasets/AzureSqlTable1')]",
+				"[concat(variables('factoryId'), '/datasets/AzureSqlTable2')]",
+				"[concat(variables('factoryId'), '/datasets/Ipaas_in_from_DB')]"
 			]
 		},
 		{
@@ -16149,6 +16208,159 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/MDS_DimMapFiskarsAmericasGLCodeAccount')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_DimMapFiskarsAmericasGLCodeAccount",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'gmd].[usp_DimMapFiskarsAmericasGLCodeAccount]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[concat('[', 'gmd].[DimMapFiskarsAmericasGLCodeAccount]')]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DimMapFiskarsAmericasGLCodeAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/MDS_DimPerson')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -16615,7 +16827,7 @@
 								]
 							},
 							{
-								"activity": "MDS_DimStore",
+								"activity": "MDS_DimMapFiskarsAmericasGLCodeAccount",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -16832,7 +17044,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "usp_StartAudit",
+								"activity": "MDS_Warehouse",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -16842,6 +17054,48 @@
 						"typeProperties": {
 							"pipeline": {
 								"referenceName": "MDS_DimStore",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MDS_Warehouse",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_Warehouse",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MDS_DimMapFiskarsAmericasGLCodeAccount",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_DimStore",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_DimMapFiskarsAmericasGLCodeAccount",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -16867,7 +17121,9 @@
 				"[concat(variables('factoryId'), '/pipelines/MDS_DimGlobalProduct')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_DimLocalCustomer')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_DimGlobalCustomer')]",
-				"[concat(variables('factoryId'), '/pipelines/MDS_DimStore')]"
+				"[concat(variables('factoryId'), '/pipelines/MDS_DimStore')]",
+				"[concat(variables('factoryId'), '/pipelines/MDS_Warehouse')]",
+				"[concat(variables('factoryId'), '/pipelines/MDS_DimMapFiskarsAmericasGLCodeAccount')]"
 			]
 		},
 		{
@@ -17567,7 +17823,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "usp_StartAudit",
+								"activity": "MDS_Warehouse_Leaf",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -17605,6 +17861,108 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "MDS_Warehouse_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSetting"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSetting",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSetting"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSetting",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"folder": {
@@ -17633,7 +17991,11 @@
 				"[concat(variables('factoryId'), '/datasets/MDS_GlobalCustomer_source')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_GlobalCustomer_datalake_target')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_StoreAttributes_source')]",
-				"[concat(variables('factoryId'), '/datasets/MDS_StoreAttributes_datalake_target')]"
+				"[concat(variables('factoryId'), '/datasets/MDS_StoreAttributes_datalake_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_Warehouse_Leaf')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_Warehouse_Leaf_datalake_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_target')]"
 			]
 		},
 		{
@@ -18498,7 +18860,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "usp_StartAudit",
+								"activity": "MDS_Warehouse_Leaf",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -18576,6 +18938,675 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "MDS_Warehouse_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_gmd].[MDS_Warehouse_Leaf];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MUID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MUID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ChangeTrackingMask",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Legacy_Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Legacy_Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Legacy_System_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Legacy_System_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Legacy_System_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Legacy_System_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Legacy_System_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Legacy_System_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_Entity_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_Entity_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_Entity_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_Entity_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_Entity_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_Entity_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "DC_Type_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DC_Type_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DC_Type_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DC_Type_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DC_Type_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DC_Type_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Operator_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Operator_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Operator_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Operator_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Operator_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Operator_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Address_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Address_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Address_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Address_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Address_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Address_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterVersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgVersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MUID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MUID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ChangeTrackingMask",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "GL Class Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GL Class Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GL Class Code Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GL Class Code Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Account_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Account_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Account_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Account_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Account_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Account_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterVersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgVersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"folder": {
@@ -18605,6 +19636,10 @@
 				"[concat(variables('factoryId'), '/datasets/MDS_GlobalCustomer_sqldw_target')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_StoreAttributes_datalake_source')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_StoreAttribute_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_Warehouse_Leaf_datalake_source')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_Warehouse_Leaf_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_source')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_sqldw_target')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
 			]
 		},
@@ -18867,6 +19902,159 @@
 						"dependsOn": [
 							{
 								"activity": "usp_SecuHFMEntityPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Warehouse')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_DimWarehouse",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'gmd].[usp_DimWarehouse]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[concat('[', 'gmd].[DimWarehouse]')]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DimWarehouse",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -20327,6 +21515,67 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/pipeline1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [adf_process].[ProciPAASJsonData]"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"Json": "JsonData"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DL_to_stg_CustomerDataShare_Json",
+								"type": "DatasetReference",
+								"parameters": {
+									"Filename": "0000450838_NL31_10.json"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "AzureSqlTable1",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DL_to_stg_CustomerDataShare_Json')]",
+				"[concat(variables('factoryId'), '/datasets/AzureSqlTable1')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Answer_datalake_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -20593,6 +21842,51 @@
 				"structure": [
 					{
 						"name": "JsonData",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'adf_process].[ProciPAASJsonData]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/AzureSqlTable2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"structure": [
+					{
+						"name": "ProductId",
+						"type": "String"
+					},
+					{
+						"name": "Plc",
+						"type": "String"
+					},
+					{
+						"name": "date",
+						"type": "String"
+					},
+					{
+						"name": "empty1",
+						"type": "String"
+					},
+					{
+						"name": "empty2",
+						"type": "String"
+					},
+					{
+						"name": "empty3",
 						"type": "String"
 					}
 				],
@@ -21034,16 +22328,13 @@
 				"type": "RelationalTable",
 				"structure": [
 					{
-						"name": "[concat('[', '0SALESORG].[LEVEL01].[20SALESORG]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0SALESORG].[LEVEL01].[20SALESORG]')]"
 					},
 					{
-						"name": "[concat('[', '0SALESORG].[LEVEL01].[10SALESORG]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0SALESORG].[LEVEL01].[10SALESORG]')]"
 					},
 					{
-						"name": "[concat('[', 'Measures].[ZACCFC]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', 'Measures].[ZACCFC]')]"
 					}
 				],
 				"typeProperties": {}
@@ -27906,6 +29197,51 @@
 				],
 				"typeProperties": {
 					"tableName": "[concat('[', 'stg_brand_tracking].[interviewperson_legacy]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Ipaas_in_from_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "Customer",
+						"type": "String"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "String"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "String"
+					},
+					{
+						"name": "Product",
+						"type": "String"
+					},
+					{
+						"name": "Plc",
+						"type": "String"
+					},
+					{
+						"name": "Date",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_SAP_ECC].[Jason_iPaaS_in]')]"
 				}
 			},
 			"dependsOn": [
@@ -37522,28 +38858,22 @@
 				"type": "RelationalTable",
 				"structure": [
 					{
-						"name": "[concat('[', '0MATERIAL].[LEVEL01].[20MATERIAL]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[20MATERIAL]')]"
 					},
 					{
-						"name": "[concat('[', '0MATERIAL].[LEVEL01].[10MATERIAL]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[10MATERIAL]')]"
 					},
 					{
-						"name": "[concat('[', '0MATERIAL].[LEVEL01].[1ZSUB_BRND]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[1ZSUB_BRND]')]"
 					},
 					{
-						"name": "[concat('[', '0MATERIAL].[LEVEL01].[2ZZKDMAT]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[2ZZKDMAT]')]"
 					},
 					{
-						"name": "[concat('[', '0MATERIAL].[LEVEL01].[20EANUPC]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', '0MATERIAL].[LEVEL01].[20EANUPC]')]"
 					},
 					{
-						"name": "[concat('[', 'Measures].[0TCTCOUNT]')]",
-						"type": "Unsupported Type"
+						"name": "[concat('[', 'Measures].[0TCTCOUNT]')]"
 					}
 				],
 				"typeProperties": {}
@@ -40465,6 +41795,389 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GL Class Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "GL Class Code Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Account_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Account_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Account_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'mdm].[v_CIM_MAP_Fiskars_Americas_GLCode_Account]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/CIM_MasterDataServices')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "ID",
+						"type": "String"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "String"
+					},
+					{
+						"name": "GL Class Code",
+						"type": "String"
+					},
+					{
+						"name": "GL Class Code Description",
+						"type": "String"
+					},
+					{
+						"name": "Global Account_Code",
+						"type": "String"
+					},
+					{
+						"name": "Global Account_Name",
+						"type": "String"
+					},
+					{
+						"name": "Global Account_ID",
+						"type": "String"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "String"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "String"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_datalake_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Code",
+						"type": "varchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GL Class Code",
+						"type": "varchar"
+					},
+					{
+						"name": "GL Class Code Description",
+						"type": "varchar"
+					},
+					{
+						"name": "Global Account_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "Global Account_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Global Account_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_gmd].[MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/MDS_SECU_BU_Person_Leaf')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -42089,6 +43802,529 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/CIM_MasterDataServices')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Warehouse_Leaf')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Legacy_Number",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Legacy_System_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Legacy_System_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Legacy_System_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "HFM_Entity_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Entity_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Entity_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "DC_Type_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DC_Type_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DC_Type_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Operator_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Operator_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Operator_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Address_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Address_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Address_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'mdm].[v_CIM_Warehouse_Leafs]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/CIM_MasterDataServices')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Warehouse_Leaf_datalake_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_Warehouse_Leaf.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "ID",
+						"type": "String"
+					},
+					{
+						"name": "MUID",
+						"type": "String"
+					},
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "String"
+					},
+					{
+						"name": "Legacy_Number",
+						"type": "String"
+					},
+					{
+						"name": "Legacy_System_Code",
+						"type": "String"
+					},
+					{
+						"name": "Legacy_System_Name",
+						"type": "String"
+					},
+					{
+						"name": "Legacy_System_ID",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Entity_Code",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Entity_Name",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Entity_ID",
+						"type": "String"
+					},
+					{
+						"name": "DC_Type_Code",
+						"type": "String"
+					},
+					{
+						"name": "DC_Type_Name",
+						"type": "String"
+					},
+					{
+						"name": "DC_Type_ID",
+						"type": "String"
+					},
+					{
+						"name": "Operator_Code",
+						"type": "String"
+					},
+					{
+						"name": "Operator_Name",
+						"type": "String"
+					},
+					{
+						"name": "Operator_ID",
+						"type": "String"
+					},
+					{
+						"name": "Address_Code",
+						"type": "String"
+					},
+					{
+						"name": "Address_Name",
+						"type": "String"
+					},
+					{
+						"name": "Address_ID",
+						"type": "String"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "String"
+					},
+					{
+						"name": "EnterUserName",
+						"type": "String"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "String"
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "String"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Warehouse_Leaf_datalake_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_Warehouse_Leaf.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Warehouse_Leaf_sqldw_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Code",
+						"type": "varchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Legacy_Number",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Legacy_System_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "Legacy_System_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Legacy_System_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "HFM_Entity_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "HFM_Entity_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "HFM_Entity_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "DC_Type_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "DC_Type_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "DC_Type_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Operator_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "Operator_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Operator_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Address_Code",
+						"type": "varchar"
+					},
+					{
+						"name": "Address_Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Address_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'stg_gmd].[MDS_Warehouse_Leaf]')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -43770,7 +46006,10 @@
 						"value": "@dataset().UrlParam",
 						"type": "Expression"
 					},
-					"requestMethod": "GET"
+					"requestMethod": "GET",
+					"additionalHeaders": {
+						"Accept": "application/json"
+					}
 				}
 			},
 			"dependsOn": [
