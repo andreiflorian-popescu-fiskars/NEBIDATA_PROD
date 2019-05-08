@@ -1,0 +1,5654 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "MDS_STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "MDS_STG_merge_tables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_STG_merge_tables",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MDS_Dimensions_to_REPORTINGDB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "MDS_Dimensions",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_Dimensions",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "MDS_Dimensions_to_REPORTINGDB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_Dimensions",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_Dimensions_to_REPORTINGDB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/MDS_Dimensions_to_REPORTINGDB')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_Dimensions_to_REPORTINGDB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy tables to Reporting DB",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_StartAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DimLocalProduct",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimLocalCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimLocalProduct];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "LocalProductKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LocalProductKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalProductName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalProductSourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductSourceSystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalProductSourceSystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductSourceSystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1EAN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1EAN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1MaterialType",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1MaterialType",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1MaterialGroup",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1MaterialGroup",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1HierarchyLevelCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1HierarchyLevelCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1HierarchyLevelName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1HierarchyLevelName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "2ItemCategory",
+											"type": "String"
+										},
+										"sink": {
+											"name": "2ItemCategory",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "2ItemUse",
+											"type": "String"
+										},
+										"sink": {
+											"name": "2ItemUse",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "2ItemType",
+											"type": "String"
+										},
+										"sink": {
+											"name": "2ItemType",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "2HierarchyMapCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "2HierarchyMapCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "2HierarchyMapName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "2HierarchyMapName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimLocalProduct_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimLocalProduct_reportingdb_targer",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DimLocalProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "DimGlobalCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "DimMapFiskarsAmericasGLCodeAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "DimStore",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "SECUHFMEntityPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[concat('[', 'dbo].[usp_EndAudit]')]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DimGlobalProduct",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimGlobalProduct];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "GlobalProductKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "GlobalProductKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EANUPC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EANUPC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SubBrandCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SubBrandCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SubBrandName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SubBrandName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductLevel3Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductLevel3Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalProductLevel3Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductLevel3Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacyMaterialNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacyMaterialNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacyEANUPC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacyEANUPC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OrganizationCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OrganizationCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OrganizationName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OrganizationName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OrganizationSortKey",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "OrganizationSortKey",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MaterialTypeName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MaterialTypeName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimGlobalProduct_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimGlobalProduct_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimWarehouse",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimWarehouse];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WarehouseName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WarehouseCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacyNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacyNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntityName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DCTypeCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DCTypeCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DCTypeName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DCTypeName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OperatorCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OperatorCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OperatorName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OperatorName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "AddressCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AddressCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "AddressName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AddressName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimWarehouse_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimWarehouse_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimBusinessUnit",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimWarehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimBusinessUnit];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "BusinessUnitKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "BusinessUnitKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "BusinessUnitID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BusinessUnitID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BusinessUnit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BusinessUnit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimBusinessUnit_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimBusinessUnit_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimGlobalAccount",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimGlobalProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimGlobalAccount];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "GlobalAccountKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "GlobalAccountKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SortKey",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SortKey",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimGlobalAccount_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimGlobalAccount_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimGlobalCustomer",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimGlobalAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimGlobalCustomer];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "GlobalCustomerKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "GlobalCustomerKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerNameAdditional",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerNameAdditional",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalChannelCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalChannelCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalChannelName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalChannelName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalYesNo",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalYesNo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Street",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Street",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PostalCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PostalCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "City",
+											"type": "String"
+										},
+										"sink": {
+											"name": "City",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CountryCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CountryCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CountryName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CountryName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VATCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VATCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacyCustomer",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacyCustomer",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TaxCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TaxCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "AddressCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AddressCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IsTechnicalCustomer",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IsTechnicalCustomer",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel1Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel1Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel1Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel1Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel2Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel2Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel2Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel2Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel3Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel3Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerHiarchyLevel3Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerHiarchyLevel3Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Type",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PlanningCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PlanningCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PlanningCustomerName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PlanningCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimGlobalCustomer_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimGlobalCustomer_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimHFMEntity",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimHFMEntity];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "HFMEntityKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "HFMEntityKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntityID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimHFMEntity_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimHFMEntity_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimLocalAccount",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimLocalAccount];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "LocalAccountKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LocalAccountKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalAccountName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalAccountName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalAccountCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalAccountCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalAccountSourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalAccountSourceSystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalAccountSourceSystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalAccountSourceSystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sign",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sign",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DiscardCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DiscardCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DiscardName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DiscardName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimLocalAccount_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimLocalAccount_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimLocalCustomer",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimLocalAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimLocalCustomer];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "LocalCustomerKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LocalCustomerKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerSourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerSourceSystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerSourceSystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerSourceSystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CountryCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CountryCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CountryName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CountryName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalIdentifier",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1Industry",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1Industry",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1Channel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1Channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "1Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "1Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimLocalCustomer_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimLocalCustomer_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimMapFiskarsAmericasGLCodeAccount",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimBusinessUnit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimMapFiskarsAmericasGLCodeAccount];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MAPFiskarsAmericasGLCodeAccountKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "MAPFiskarsAmericasGLCodeAccountKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MAPFiskarsAmericasGLCodeAccountName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MAPFiskarsAmericasGLCodeAccountName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MAPFiskarsAmericasGLCodeAccountCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MAPFiskarsAmericasGLCodeAccountCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GLClassCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GLClassCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GLClassDescription",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GLClassDescription",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalAccountName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimMapFiskarsAmericasGLCodeAccount_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimMapFiskarsAmericasGLCodeAccount_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimPerson",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimHFMEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimPerson];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PersonID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PersonID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Person",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Person",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimPerson_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimPerson_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "DimStore",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DimPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimStore];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacyNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacyNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFMEntityName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BusinessUnitCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BusinessUnitCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BusinessUnitName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BusinessUnitName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FrontsignCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FrontsignCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FrontsignName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FrontsignName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreTypeCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreTypeCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreTypeName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreTypeName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreLocationTypeCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreLocationTypeCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreLocationTypeName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreLocationTypeName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreGroupCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreGroupCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreGroupName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StoreGroupName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sizem2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sizem2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Manager",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Manager",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OpeningDate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "OpeningDate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ClosingDate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "ClosingDate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "RenovationDate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "RenovationDate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ReOpeningDate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "ReOpeningDate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IncludeInCount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IncludeInCount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RowHash",
+											"type": "Byte[]"
+										},
+										"sink": {
+											"name": "RowHash",
+											"type": "Byte[]"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_DimStore_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_DimStore_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "SECUBUPerson",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[SECUBUPerson];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "BusinessUnitKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "BusinessUnitKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_SECUBUPerson_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_SECUBUPerson_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "SECUHFMEntityPerson",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SECUBUPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[SECUHFMEntityPerson];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "HFMEntityKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "HFMEntityKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "PersonKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Insert_AuditKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Update_AuditKEY",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "GMD_SECUHFMEntityPerson_sqldw_source",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "GMD_SECUHFMEntityPerson_reportingdb_target",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalProduct_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalProduct_reportingdb_targer')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalProduct_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalProduct_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimWarehouse_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimWarehouse_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimBusinessUnit_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimBusinessUnit_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalAccount_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalAccount_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalCustomer_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimGlobalCustomer_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimHFMEntity_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimHFMEntity_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalAccount_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalAccount_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalCustomer_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimLocalCustomer_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimMapFiskarsAmericasGLCodeAccount_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimMapFiskarsAmericasGLCodeAccount_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimPerson_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimPerson_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimStore_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_DimStore_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_SECUBUPerson_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_SECUBUPerson_reportingdb_target')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_SECUHFMEntityPerson_sqldw_source')]",
+				"[concat(variables('factoryId'), '/datasets/GMD_SECUHFMEntityPerson_reportingdb_target')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalProduct_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "LocalProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "1EAN",
+						"type": "varchar"
+					},
+					{
+						"name": "1MaterialType",
+						"type": "varchar"
+					},
+					{
+						"name": "1MaterialGroup",
+						"type": "varchar"
+					},
+					{
+						"name": "1Brand",
+						"type": "varchar"
+					},
+					{
+						"name": "1HierarchyLevelCode",
+						"type": "varchar"
+					},
+					{
+						"name": "1HierarchyLevelName",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemCategory",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemUse",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemType",
+						"type": "varchar"
+					},
+					{
+						"name": "2HierarchyMapCode",
+						"type": "varchar"
+					},
+					{
+						"name": "2HierarchyMapName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalProduct]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalProduct_reportingdb_targer')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "LocalProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalProductSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "1EAN",
+						"type": "varchar"
+					},
+					{
+						"name": "1MaterialType",
+						"type": "varchar"
+					},
+					{
+						"name": "1MaterialGroup",
+						"type": "varchar"
+					},
+					{
+						"name": "1Brand",
+						"type": "varchar"
+					},
+					{
+						"name": "1HierarchyLevelCode",
+						"type": "varchar"
+					},
+					{
+						"name": "1HierarchyLevelName",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemCategory",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemUse",
+						"type": "varchar"
+					},
+					{
+						"name": "2ItemType",
+						"type": "varchar"
+					},
+					{
+						"name": "2HierarchyMapCode",
+						"type": "varchar"
+					},
+					{
+						"name": "2HierarchyMapName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalProduct]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalProduct_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "GlobalProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "EANUPC",
+						"type": "varchar"
+					},
+					{
+						"name": "SubBrandCode",
+						"type": "varchar"
+					},
+					{
+						"name": "SubBrandName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductLevel3Code",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductLevel3Name",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyMaterialNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyEANUPC",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationCode",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationName",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationSortKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MaterialTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalProduct]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalProduct_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "GlobalProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "EANUPC",
+						"type": "varchar"
+					},
+					{
+						"name": "SubBrandCode",
+						"type": "varchar"
+					},
+					{
+						"name": "SubBrandName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductLevel3Code",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductLevel3Name",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyMaterialNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyEANUPC",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationCode",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationName",
+						"type": "varchar"
+					},
+					{
+						"name": "OrganizationSortKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MaterialTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalProduct]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimWarehouse_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "WarehouseKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "WarehouseName",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityCode",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityName",
+						"type": "varchar"
+					},
+					{
+						"name": "DCTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "DCTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "OperatorCode",
+						"type": "varchar"
+					},
+					{
+						"name": "OperatorName",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressCode",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimWarehouse]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimWarehouse_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "WarehouseKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "WarehouseName",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityCode",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityName",
+						"type": "varchar"
+					},
+					{
+						"name": "DCTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "DCTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "OperatorCode",
+						"type": "varchar"
+					},
+					{
+						"name": "OperatorName",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressCode",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimWarehouse]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimBusinessUnit_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "BusinessUnitKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "BusinessUnitID",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnit",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimBusinessUnit]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimBusinessUnit_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "BusinessUnitKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "BusinessUnitID",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnit",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimBusinessUnit]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalAccount_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "GlobalAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "SortKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalAccount_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "GlobalAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "SortKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalCustomer_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "GlobalCustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerNameAdditional",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalChannelCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalChannelName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalYesNo",
+						"type": "varchar"
+					},
+					{
+						"name": "Street",
+						"type": "varchar"
+					},
+					{
+						"name": "PostalCode",
+						"type": "varchar"
+					},
+					{
+						"name": "City",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryCode",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryName",
+						"type": "varchar"
+					},
+					{
+						"name": "VATCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyCustomer",
+						"type": "varchar"
+					},
+					{
+						"name": "TaxCode",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressCode",
+						"type": "varchar"
+					},
+					{
+						"name": "IsTechnicalCustomer",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel1Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel1Name",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel2Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel2Name",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel3Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel3Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Type",
+						"type": "varchar"
+					},
+					{
+						"name": "PlanningCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "PlanningCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalCustomer]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimGlobalCustomer_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "GlobalCustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerNameAdditional",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalChannelCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalChannelName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalYesNo",
+						"type": "varchar"
+					},
+					{
+						"name": "Street",
+						"type": "varchar"
+					},
+					{
+						"name": "PostalCode",
+						"type": "varchar"
+					},
+					{
+						"name": "City",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryCode",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryName",
+						"type": "varchar"
+					},
+					{
+						"name": "VATCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyCustomer",
+						"type": "varchar"
+					},
+					{
+						"name": "TaxCode",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "AddressCode",
+						"type": "varchar"
+					},
+					{
+						"name": "IsTechnicalCustomer",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel1Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel1Name",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel2Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel2Name",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel3Code",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerHiarchyLevel3Name",
+						"type": "varchar"
+					},
+					{
+						"name": "Type",
+						"type": "varchar"
+					},
+					{
+						"name": "PlanningCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "PlanningCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimGlobalCustomer]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimHFMEntity_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "HFMEntityID",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntity",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimHFMEntity]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimHFMEntity_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "HFMEntityID",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntity",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimHFMEntity]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalAccount_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "LocalAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "Sign",
+						"type": "varchar"
+					},
+					{
+						"name": "DiscardCode",
+						"type": "varchar"
+					},
+					{
+						"name": "DiscardName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalAccount_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "LocalAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalAccountSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "Sign",
+						"type": "varchar"
+					},
+					{
+						"name": "DiscardCode",
+						"type": "varchar"
+					},
+					{
+						"name": "DiscardName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalCustomer_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "LocalCustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryCode",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "1Industry",
+						"type": "varchar"
+					},
+					{
+						"name": "1Channel",
+						"type": "varchar"
+					},
+					{
+						"name": "1Group",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalCustomer]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimLocalCustomer_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "LocalCustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerSourceSystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalCustomerSourceSystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryCode",
+						"type": "varchar"
+					},
+					{
+						"name": "CountryName",
+						"type": "varchar"
+					},
+					{
+						"name": "LocalIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "1Industry",
+						"type": "varchar"
+					},
+					{
+						"name": "1Channel",
+						"type": "varchar"
+					},
+					{
+						"name": "1Group",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimLocalCustomer]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimMapFiskarsAmericasGLCodeAccount_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GLClassCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GLClassDescription",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimMapFiskarsAmericasGLCodeAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimMapFiskarsAmericasGLCodeAccount_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "MAPFiskarsAmericasGLCodeAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GLClassCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GLClassDescription",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalAccountName",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimMapFiskarsAmericasGLCodeAccount]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimPerson_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonID",
+						"type": "varchar"
+					},
+					{
+						"name": "Person",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimPerson]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimPerson_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonID",
+						"type": "varchar"
+					},
+					{
+						"name": "Person",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimPerson]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimStore_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "StoreKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "StoreName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityCode",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityName",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnitCode",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnitName",
+						"type": "varchar"
+					},
+					{
+						"name": "FrontsignCode",
+						"type": "varchar"
+					},
+					{
+						"name": "FrontsignName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreLocationTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreLocationTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreGroupCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreGroupName",
+						"type": "varchar"
+					},
+					{
+						"name": "Sizem2",
+						"type": "varchar"
+					},
+					{
+						"name": "Manager",
+						"type": "varchar"
+					},
+					{
+						"name": "OpeningDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ClosingDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "RenovationDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ReOpeningDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Status",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "IncludeInCount",
+						"type": "varchar"
+					},
+					{
+						"name": "RowHash",
+						"type": "binary"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimStore]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimStore_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "StoreKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "StoreName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacySystemName",
+						"type": "varchar"
+					},
+					{
+						"name": "LegacyNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityCode",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityName",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnitCode",
+						"type": "varchar"
+					},
+					{
+						"name": "BusinessUnitName",
+						"type": "varchar"
+					},
+					{
+						"name": "FrontsignCode",
+						"type": "varchar"
+					},
+					{
+						"name": "FrontsignName",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalCustomerName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreLocationTypeCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreLocationTypeName",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreGroupCode",
+						"type": "varchar"
+					},
+					{
+						"name": "StoreGroupName",
+						"type": "varchar"
+					},
+					{
+						"name": "Sizem2",
+						"type": "varchar"
+					},
+					{
+						"name": "Manager",
+						"type": "varchar"
+					},
+					{
+						"name": "OpeningDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ClosingDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "RenovationDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ReOpeningDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Status",
+						"type": "varchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "varchar"
+					},
+					{
+						"name": "IncludeInCount",
+						"type": "varchar"
+					},
+					{
+						"name": "RowHash",
+						"type": "binary"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[DimStore]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_SECUBUPerson_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "BusinessUnitKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[SecuBUPerson]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_SECUBUPerson_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "BusinessUnitKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[SecuBUPerson]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_SECUHFMEntityPerson_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[SecuHFMEntityPerson]')]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_SECUHFMEntityPerson_reportingdb_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[concat('[', 'gmd].[SecuHFMEntityPerson]')]"
+				}
+			}
+		}
+	]
+}
