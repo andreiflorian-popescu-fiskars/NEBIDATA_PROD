@@ -3,11 +3,11 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "STG_GMD_HFMCurrencyRate",
+				"name": "STG Currency",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "usp_StartAudit",
+						"activity": "usp_DimStorageLocation",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -22,11 +22,11 @@
 				}
 			},
 			{
-				"name": "GMD_HFMCurrencyRate",
+				"name": "Currency",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "STG_GMD_HFMCurrencyRate",
+						"activity": "STG Currency",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -41,11 +41,11 @@
 				}
 			},
 			{
-				"name": "STG_SC_SupplyChainInventory_Cross",
+				"name": "STG Cross",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "usp_StartAudit",
+						"activity": "usp_DimStorageLocation",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -113,7 +113,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+						"activity": "Copy fact to REPORTINGPROD",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -155,13 +155,13 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "GMD_HFMCurrencyRate",
+						"activity": "Currency",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					},
 					{
-						"activity": "STG_SC_SupplyChainInventory_Cross",
+						"activity": "STG Cross",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -176,7 +176,69 @@
 				}
 			},
 			{
-				"name": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+				"name": "Copy fact to REPORTINGPROD",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Copy DimStorageLocation to REPORTINGPROD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "usp_DimStorageLocation",
+				"description": "Update virtual dimension for storage locations.\nStorage Locations are populated from incoming data feed from Supply Chain data suppliers.",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[gmd].[usp_DimStorageLocation]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Copy DimStorageLocation to REPORTINGPROD",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
@@ -188,7 +250,7 @@
 				],
 				"typeProperties": {
 					"pipeline": {
-						"referenceName": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+						"referenceName": "GMD_DimStorageLocation to REPORTINGPROD",
 						"type": "PipelineReference"
 					},
 					"waitOnCompletion": true
