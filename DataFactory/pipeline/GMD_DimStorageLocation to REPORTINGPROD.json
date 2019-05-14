@@ -1,0 +1,239 @@
+{
+	"name": "GMD_DimStorageLocation to REPORTINGPROD",
+	"properties": {
+		"description": "Copy virtual dimension table to reporting db.",
+		"activities": [
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "GMD_DimStorageLocation_to_REPORTINGPROD",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource"
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"writeBatchSize": 10000,
+						"preCopyScript": "truncate table [gmd].[DimStorageLocation];"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "StorageLocationKEY",
+									"type": "Int32"
+								},
+								"sink": {
+									"name": "StorageLocationKEY",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"name": "LegacySystemCode",
+									"type": "String"
+								},
+								"sink": {
+									"name": "LegacySystemCode",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "WarehouseCode",
+									"type": "String"
+								},
+								"sink": {
+									"name": "WarehouseCode",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "WarehouseKEY",
+									"type": "Int32"
+								},
+								"sink": {
+									"name": "WarehouseKEY",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"name": "Plant",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Plant",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "StorageLocationType",
+									"type": "String"
+								},
+								"sink": {
+									"name": "StorageLocationType",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "StorageLocationIdentifier",
+									"type": "String"
+								},
+								"sink": {
+									"name": "StorageLocationIdentifier",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "StorageLocationName",
+									"type": "String"
+								},
+								"sink": {
+									"name": "StorageLocationName",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "StorageLocationCountryCode",
+									"type": "String"
+								},
+								"sink": {
+									"name": "StorageLocationCountryCode",
+									"type": "String"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "GMD_DimStorageLocation_sqldw_source",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "GMD_DimStorageLocation_reportingdb_target",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "GMD_DimStorageLocation_to_REPORTINGPROD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "Supply Chain"
+		}
+	}
+}
