@@ -6436,6 +6436,107 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Customer Data Share Laskenta')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Execute Pipeline IBM_iPaaS_In",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "IBM_iPaaS_in",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Execute Pipeline MicroService_stg_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MicroService_stg_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Customer Data Share Laskenta",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute Pipeline MicroService_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Execute Pipeline IBM_iPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_Calc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Customer Data Share tiedostojen teko",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Customer Data Share Laskenta",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "CDS_DW_to_File",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "Customer Data Share"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/IBM_iPaaS_in')]",
+				"[concat(variables('factoryId'), '/pipelines/MicroService_stg_to_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/pipelines/CDS_DW_to_File')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerPO')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -6992,7 +7093,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "Execute SSIS Package1",
+								"activity": "Execute KNA1 SSIS Package",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -7255,7 +7356,7 @@
 						}
 					},
 					{
-						"name": "Execute SSIS Package1",
+						"name": "Execute KNA1 SSIS Package",
 						"type": "ExecuteSSISPackage",
 						"dependsOn": [],
 						"policy": {
@@ -8274,81 +8375,6 @@
 						]
 					},
 					{
-						"name": "KNVP_stg_to_DW",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "KNVP_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"allowPolyBase": true,
-								"writeBatchSize": 10000,
-								"preCopyScript": "truncate table [SAP_ECC].[KNVP]",
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "nebidatadevBlob",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"columnMappings": {
-									"MANDT": "MANDT",
-									"KUNNR": "KUNNR",
-									"VKORG": "VKORG",
-									"VTWEG": "VTWEG",
-									"SPART": "SPART",
-									"PARVW": "PARVW",
-									"PARZA": "PARZA",
-									"KUNN2": "KUNN2",
-									"LIFNR": "LIFNR",
-									"PERNR": "PERNR",
-									"PARNR": "PARNR",
-									"KNREF": "KNREF",
-									"DEFPA": "DEFPA"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "KNVP_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "KNVP_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
 						"name": "Execute KNVP SSIS Package",
 						"type": "ExecuteSSISPackage",
 						"dependsOn": [],
@@ -8373,6 +8399,33 @@
 							"projectConnectionManagers": {},
 							"packageConnectionManagers": {}
 						}
+					},
+					{
+						"name": "KNVP_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNVP_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_KNVP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"folder": {
@@ -8383,9 +8436,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/KNVP_DL')]",
 				"[concat(variables('factoryId'), '/datasets/SAP_ECC_KVNP')]",
-				"[concat(variables('factoryId'), '/datasets/KNVP_stg')]",
-				"[concat(variables('factoryId'), '/datasets/KNVP_DW')]",
 				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
 			]
 		},
@@ -10138,7 +10190,14 @@
 					{
 						"name": "MVKE_DL_to_stg",
 						"type": "Copy",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Execute MVKE SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -10285,6 +10344,32 @@
 							"referenceName": "AzureSqlDW",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Execute MVKE SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/MVKE.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
 					}
 				],
 				"folder": {
@@ -10296,6 +10381,7 @@
 				"[concat(variables('factoryId'), '/datasets/MVKE_DL')]",
 				"[concat(variables('factoryId'), '/datasets/SAP_ECC_MVKE')]",
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
 			]
 		},
@@ -10742,210 +10828,6 @@
 				"[concat(variables('factoryId'), '/datasets/2LIS_11_VAHDR_DW')]",
 				"[concat(variables('factoryId'), '/datasets/2LIS_11_VAHDR_DB')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SAP_ECC_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "A926",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MVKE",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "A926",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "A938",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "A926",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "A938",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "A939",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "A938",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "A939",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KONP",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNMT",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KONP",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MAKT",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KONP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MAKT",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MARA",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MAKT",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MARA",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNMT",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNMT",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IBM_iPaaS_In",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "IBM_iPaaS_in",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MVKE",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MVKE",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVP",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVP",
-								"type": "PipelineReference"
-							},
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP ECC"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/A926')]",
-				"[concat(variables('factoryId'), '/pipelines/A938')]",
-				"[concat(variables('factoryId'), '/pipelines/A939')]",
-				"[concat(variables('factoryId'), '/pipelines/KONP')]",
-				"[concat(variables('factoryId'), '/pipelines/MAKT')]",
-				"[concat(variables('factoryId'), '/pipelines/MARA')]",
-				"[concat(variables('factoryId'), '/pipelines/KNMT')]",
-				"[concat(variables('factoryId'), '/pipelines/IBM_iPaaS_in')]",
-				"[concat(variables('factoryId'), '/pipelines/MVKE')]",
-				"[concat(variables('factoryId'), '/pipelines/KNVP')]"
 			]
 		},
 		{
@@ -13461,7 +13343,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -13537,7 +13419,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -13601,7 +13483,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -13665,7 +13547,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -13749,7 +13631,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -13821,7 +13703,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -13893,7 +13775,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -13973,7 +13855,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -14041,7 +13923,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -15247,7 +15129,63 @@
 				},
 				"schema": [
 					{
-						"name": "customerid|SalesOrganization|DistributionChannel|QueryParam|ExtractFileName",
+						"name": "Partner Number of Receiver",
+						"type": "String"
+					},
+					{
+						"name": "Document #",
+						"type": "String"
+					},
+					{
+						"name": "Creation Date",
+						"type": "String"
+					},
+					{
+						"name": "Creation Time",
+						"type": "String"
+					},
+					{
+						"name": "Line#",
+						"type": "String"
+					},
+					{
+						"name": "Vendor's Item",
+						"type": "String"
+					},
+					{
+						"name": "Customer's Material Number",
+						"type": "String"
+					},
+					{
+						"name": "Discontinued Status",
+						"type": "String"
+					},
+					{
+						"name": "Material's Description",
+						"type": "String"
+					},
+					{
+						"name": "Expitaion Date",
+						"type": "String"
+					},
+					{
+						"name": "UPC",
+						"type": "String"
+					},
+					{
+						"name": "QTY Ordered",
+						"type": "String"
+					},
+					{
+						"name": "UOM forQTY Ordered",
+						"type": "String"
+					},
+					{
+						"name": "Future Date",
+						"type": "String"
+					},
+					{
+						"name": "Future Quantity",
 						"type": "String"
 					}
 				]
@@ -25228,7 +25166,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -25932,7 +25870,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -28336,7 +28274,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -29028,7 +28966,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -29160,7 +29098,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -29280,7 +29218,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -29400,7 +29338,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "MD_CUSTOMER"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -29496,7 +29434,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -29584,7 +29522,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -29660,7 +29598,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -29734,6 +29672,9 @@
 				"linkedServiceName": {
 					"referenceName": "DataLakeStorage",
 					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -29940,6 +29881,9 @@
 					"referenceName": "AzureSqlDW",
 					"type": "LinkedServiceReference"
 				},
+				"folder": {
+					"name": "MD_Customer"
+				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
 				"schema": [
@@ -30138,7 +30082,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -30426,7 +30370,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -30702,7 +30646,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -30978,7 +30922,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -31034,7 +30978,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -31078,7 +31022,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -31122,7 +31066,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -31998,7 +31942,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -32874,7 +32818,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -33258,7 +33202,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureDataLakeStoreFile",
@@ -34340,7 +34284,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -34424,7 +34368,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -34520,7 +34464,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Pricing"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -34654,7 +34598,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -35346,7 +35290,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -35868,7 +35812,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -35944,7 +35888,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -35998,7 +35942,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -36874,7 +36818,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "SAP ECC"
+					"name": "MD_Material"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -45327,7 +45271,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "MD_CUSTOMER"
+					"name": "MD_Customer"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -45790,6 +45734,1278 @@
 				"typeProperties": {}
 			},
 			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Master Inventory Feed')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MAKT_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute MAKT SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/MAKT.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[MAKT]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "Truncate table [stg_ECC].[MAKT]",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MAKTG": "MAKTG",
+									"MAKTX": "MAKTX",
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"SPRAS": "SPRAS"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MAKT_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MAKT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MAKT_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MAKT_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_MAKT]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute MAKT SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/MAKT.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "MARA_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute MARA SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_ecc].MARA",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"ERSDA": "ERSDA",
+									"ERNAM": "ERNAM",
+									"LAEDA": "LAEDA",
+									"AENAM": "AENAM",
+									"VPSTA": "VPSTA",
+									"PSTAT": "PSTAT",
+									"LVORM": "LVORM",
+									"MTART": "MTART",
+									"MBRSH": "MBRSH",
+									"MATKL": "MATKL",
+									"BISMT": "BISMT",
+									"MEINS": "MEINS",
+									"BSTME": "BSTME",
+									"ZEINR": "ZEINR",
+									"ZEIAR": "ZEIAR",
+									"ZEIVR": "ZEIVR",
+									"ZEIFO": "ZEIFO",
+									"AESZN": "AESZN",
+									"BLATT": "BLATT",
+									"BLANZ": "BLANZ",
+									"FERTH": "FERTH",
+									"FORMT": "FORMT",
+									"GROES": "GROES",
+									"WRKST": "WRKST",
+									"NORMT": "NORMT",
+									"LABOR": "LABOR",
+									"EKWSL": "EKWSL",
+									"BRGEW": "BRGEW",
+									"NTGEW": "NTGEW",
+									"GEWEI": "GEWEI",
+									"VOLUM": "VOLUM",
+									"VOLEH": "VOLEH",
+									"BEHVO": "BEHVO",
+									"RAUBE": "RAUBE",
+									"TEMPB": "TEMPB",
+									"DISST": "DISST",
+									"TRAGR": "TRAGR",
+									"STOFF": "STOFF",
+									"SPART": "SPART",
+									"KUNNR": "KUNNR",
+									"EANNR": "EANNR",
+									"WESCH": "WESCH",
+									"BWVOR": "BWVOR",
+									"BWSCL": "BWSCL",
+									"SAISO": "SAISO",
+									"ETIAR": "ETIAR",
+									"ETIFO": "ETIFO",
+									"ENTAR": "ENTAR",
+									"EAN11": "EAN11",
+									"NUMTP": "NUMTP",
+									"LAENG": "LAENG",
+									"BREIT": "BREIT",
+									"HOEHE": "HOEHE",
+									"MEABM": "MEABM",
+									"PRDHA": "PRDHA",
+									"AEKLK": "AEKLK",
+									"CADKZ": "CADKZ",
+									"QMPUR": "QMPUR",
+									"ERGEW": "ERGEW",
+									"ERGEI": "ERGEI",
+									"ERVOL": "ERVOL",
+									"ERVOE": "ERVOE",
+									"GEWTO": "GEWTO",
+									"VOLTO": "VOLTO",
+									"VABME": "VABME",
+									"KZREV": "KZREV",
+									"KZKFG": "KZKFG",
+									"XCHPF": "XCHPF",
+									"VHART": "VHART",
+									"FUELG": "FUELG",
+									"STFAK": "STFAK",
+									"MAGRV": "MAGRV",
+									"BEGRU": "BEGRU",
+									"DATAB": "DATAB",
+									"LIQDT": "LIQDT",
+									"SAISJ": "SAISJ",
+									"PLGTP": "PLGTP",
+									"MLGUT": "MLGUT",
+									"EXTWG": "EXTWG",
+									"SATNR": "SATNR",
+									"ATTYP": "ATTYP",
+									"KZKUP": "KZKUP",
+									"KZNFM": "KZNFM",
+									"PMATA": "PMATA",
+									"MSTAE": "MSTAE",
+									"MSTAV": "MSTAV",
+									"MSTDE": "MSTDE",
+									"MSTDV": "MSTDV",
+									"TAKLV": "TAKLV",
+									"RBNRM": "RBNRM",
+									"MHDRZ": "MHDRZ",
+									"MHDHB": "MHDHB",
+									"MHDLP": "MHDLP",
+									"INHME": "INHME",
+									"INHAL": "INHAL",
+									"VPREH": "VPREH",
+									"ETIAG": "ETIAG",
+									"INHBR": "INHBR",
+									"CMETH": "CMETH",
+									"CUOBF": "CUOBF",
+									"KZUMW": "KZUMW",
+									"KOSCH": "KOSCH",
+									"SPROF": "SPROF",
+									"NRFHG": "NRFHG",
+									"MFRPN": "MFRPN",
+									"MFRNR": "MFRNR",
+									"BMATN": "BMATN",
+									"MPROF": "MPROF",
+									"KZWSM": "KZWSM",
+									"SAITY": "SAITY",
+									"PROFL": "PROFL",
+									"IHIVI": "IHIVI",
+									"ILOOS": "ILOOS",
+									"SERLV": "SERLV",
+									"KZGVH": "KZGVH",
+									"XGCHP": "XGCHP",
+									"KZEFF": "KZEFF",
+									"COMPL": "COMPL",
+									"IPRKZ": "IPRKZ",
+									"RDMHD": "RDMHD",
+									"PRZUS": "PRZUS",
+									"MTPOS_MARA": "MTPOS_MARA",
+									"BFLME": "BFLME",
+									"MATFI": "MATFI",
+									"CMREL": "CMREL",
+									"BBTYP": "BBTYP",
+									"SLED_BBD": "SLED_BBD",
+									"GTIN_VARIANT": "GTIN_VARIANT",
+									"GENNR": "GENNR",
+									"RMATP": "RMATP",
+									"GDS_RELEVANT": "GDS_RELEVANT",
+									"WEORA": "WEORA",
+									"HUTYP_DFLT": "HUTYP_DFLT",
+									"PILFERABLE": "PILFERABLE",
+									"WHSTC": "WHSTC",
+									"WHMATGR": "WHMATGR",
+									"HNDLCODE": "HNDLCODE",
+									"HAZMAT": "HAZMAT",
+									"HUTYP": "HUTYP",
+									"TARE_VAR": "TARE_VAR",
+									"MAXC": "MAXC",
+									"MAXC_TOL": "MAXC_TOL",
+									"MAXL": "MAXL",
+									"MAXB": "MAXB",
+									"MAXH": "MAXH",
+									"MAXDIM_UOM": "MAXDIM_UOM",
+									"HERKL": "HERKL",
+									"MFRGR": "MFRGR",
+									"QQTIME": "QQTIME",
+									"QQTIMEUOM": "QQTIMEUOM",
+									"QGRP": "QGRP",
+									"SERIAL": "SERIAL",
+									"PS_SMARTFORM": "PS_SMARTFORM",
+									"LOGUNIT": "LOGUNIT",
+									"CWQREL": "CWQREL",
+									"CWQPROC": "CWQPROC",
+									"CWQTOLGR": "CWQTOLGR",
+									"ADPROF": "ADPROF",
+									"ANIMAL_ORIGIN": "ANIMAL_ORIGIN",
+									"TEXTILE_COMP_IND": "TEXTILE_COMP_IND",
+									"/BEV1/LULEINH": "/BEV1/LULEINH",
+									"/BEV1/LULDEGRP": "/BEV1/LULDEGRP",
+									"/BEV1/NESTRUCCAT": "/BEV1/NESTRUCCAT",
+									"/DSD/SL_TOLTYP": "/DSD/SL_TOLTYP",
+									"/DSD/SV_CNT_GRP": "/DSD/SV_CNT_GRP",
+									"/DSD/VC_GROUP": "/DSD/VC_GROUP",
+									"/VSO/R_TILT_IND": "/VSO/R_TILT_IND",
+									"/VSO/R_STACK_IND": "/VSO/R_STACK_IND",
+									"/VSO/R_BOT_IND": "/VSO/R_BOT_IND",
+									"/VSO/R_TOP_IND": "/VSO/R_TOP_IND",
+									"/VSO/R_STACK_NO": "/VSO/R_STACK_NO",
+									"/VSO/R_PAL_IND": "/VSO/R_PAL_IND",
+									"/VSO/R_PAL_OVR_D": "/VSO/R_PAL_OVR_D",
+									"/VSO/R_PAL_OVR_W": "/VSO/R_PAL_OVR_W",
+									"/VSO/R_PAL_B_HT": "/VSO/R_PAL_B_HT",
+									"/VSO/R_PAL_MIN_H": "/VSO/R_PAL_MIN_H",
+									"/VSO/R_TOL_B_HT": "/VSO/R_TOL_B_HT",
+									"/VSO/R_NO_P_GVH": "/VSO/R_NO_P_GVH",
+									"/VSO/R_QUAN_UNIT": "/VSO/R_QUAN_UNIT",
+									"/VSO/R_KZGVH_IND": "/VSO/R_KZGVH_IND",
+									"PACKCODE": "PACKCODE",
+									"DG_PACK_STATUS": "DG_PACK_STATUS",
+									"MCOND": "MCOND",
+									"RETDELC": "RETDELC",
+									"LOGLEV_RETO": "LOGLEV_RETO",
+									"NSNID": "NSNID",
+									"IMATN": "IMATN",
+									"PICNUM": "PICNUM",
+									"BSTAT": "BSTAT",
+									"COLOR_ATINN": "COLOR_ATINN",
+									"SIZE1_ATINN": "SIZE1_ATINN",
+									"SIZE2_ATINN": "SIZE2_ATINN",
+									"COLOR": "COLOR",
+									"SIZE1": "SIZE1",
+									"SIZE2": "SIZE2",
+									"FREE_CHAR": "FREE_CHAR",
+									"CARE_CODE": "CARE_CODE",
+									"BRAND_ID": "BRAND_ID",
+									"FIBER_CODE1": "FIBER_CODE1",
+									"FIBER_PART1": "FIBER_PART1",
+									"FIBER_CODE2": "FIBER_CODE2",
+									"FIBER_PART2": "FIBER_PART2",
+									"FIBER_CODE3": "FIBER_CODE3",
+									"FIBER_PART3": "FIBER_PART3",
+									"FIBER_CODE4": "FIBER_CODE4",
+									"FIBER_PART4": "FIBER_PART4",
+									"FIBER_CODE5": "FIBER_CODE5",
+									"FIBER_PART5": "FIBER_PART5",
+									"FASHGRD": "FASHGRD",
+									"ZZSBU": "ZZSBU",
+									"ZZSBTEXT": "ZZSBTEXT"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Mara_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MARA",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MARA_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MARA_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_MARA]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute MARA SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [
+							{
+								"activity": "Execute MAKT SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/MARA.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "MVKE_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute MVKE SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_ECC].[MVKE]",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"LVORM": "LVORM",
+									"VERSG": "VERSG",
+									"BONUS": "BONUS",
+									"PROVG": "PROVG",
+									"SKTOF": "SKTOF",
+									"VMSTA": "VMSTA",
+									"VMSTD": "VMSTD",
+									"AUMNG": "AUMNG",
+									"LFMNG": "LFMNG",
+									"EFMNG": "EFMNG",
+									"SCMNG": "SCMNG",
+									"SCHME": "SCHME",
+									"VRKME": "VRKME",
+									"MTPOS": "MTPOS",
+									"DWERK": "DWERK",
+									"PRODH": "PRODH",
+									"PMATN": "PMATN",
+									"KONDM": "KONDM",
+									"KTGRM": "KTGRM",
+									"MVGR1": "MVGR1",
+									"MVGR2": "MVGR2",
+									"MVGR3": "MVGR3",
+									"MVGR4": "MVGR4",
+									"MVGR5": "MVGR5",
+									"SSTUF": "SSTUF",
+									"PFLKS": "PFLKS",
+									"LSTFL": "LSTFL",
+									"LSTVZ": "LSTVZ",
+									"LSTAK": "LSTAK",
+									"LDVFL": "LDVFL",
+									"LDBFL": "LDBFL",
+									"LDVZL": "LDVZL",
+									"LDBZL": "LDBZL",
+									"VDVFL": "VDVFL",
+									"VDBFL": "VDBFL",
+									"VDVZL": "VDVZL",
+									"VDBZL": "VDBZL",
+									"PRAT1": "PRAT1",
+									"PRAT2": "PRAT2",
+									"PRAT3": "PRAT3",
+									"PRAT4": "PRAT4",
+									"PRAT5": "PRAT5",
+									"PRAT6": "PRAT6",
+									"PRAT7": "PRAT7",
+									"PRAT8": "PRAT8",
+									"PRAT9": "PRAT9",
+									"PRATA": "PRATA",
+									"RDPRF": "RDPRF",
+									"MEGRU": "MEGRU",
+									"LFMAX": "LFMAX",
+									"RJART": "RJART",
+									"PBIND": "PBIND",
+									"VAVME": "VAVME",
+									"MATKC": "MATKC",
+									"PVMSO": "PVMSO",
+									"/BEV1/EMLGRP": "/BEV1/EMLGRP",
+									"/BEV1/EMDRCKSPL": "/BEV1/EMDRCKSPL",
+									"/BEV1/RPBEZME": "/BEV1/RPBEZME",
+									"/BEV1/RPSNS": "/BEV1/RPSNS",
+									"/BEV1/RPSFA": "/BEV1/RPSFA",
+									"/BEV1/RPSKI": "/BEV1/RPSKI",
+									"/BEV1/RPSCO": "/BEV1/RPSCO",
+									"/BEV1/RPSSO": "/BEV1/RPSSO",
+									"PLGTP": "PLGTP"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MVKE_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MVKE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MVKE_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MVKE_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_MVKE]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute MVKE SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [
+							{
+								"activity": "Execute MARA SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/MVKE.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "KNMT_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute KNMT SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/KNMT.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[KNMT]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "Truncate table [stg_ECC].[KNMT]"
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"ANTLF": "ANTLF",
+									"CHSPL": "CHSPL",
+									"ERDAT": "ERDAT",
+									"ERNAM": "ERNAM",
+									"J_1BTXSDC": "J_1BTXSDC",
+									"KDMAT": "KDMAT",
+									"KUNNR": "KUNNR",
+									"KZTLF": "KZTLF",
+									"LPRIO": "LPRIO",
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"MEGRU": "MEGRU",
+									"MEINS": "MEINS",
+									"MINLF": "MINLF",
+									"POSTX": "POSTX",
+									"RDPRF": "RDPRF",
+									"SORTL": "SORTL",
+									"UEBTK": "UEBTK",
+									"UEBTO": "UEBTO",
+									"UNTTO": "UNTTO",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"VWPOS": "VWPOS",
+									"WERKS": "WERKS"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "KNMT_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_KNMT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "KNMT_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNMT_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_KNMT]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute KNMT SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [
+							{
+								"activity": "Execute MVKE SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/KNMT.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "KNA1_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute KNA1 SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/KNA1.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[KNA1]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "Truncate table [stg_ECC].[KNA1]",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"/VSO/R_DPOINT": "/VSO/R_DPOINT",
+									"/VSO/R_I_NO_LYR": "/VSO/R_I_NO_LYR",
+									"/VSO/R_LOAD_PREF": "/VSO/R_LOAD_PREF",
+									"/VSO/R_MATPAL": "/VSO/R_MATPAL",
+									"/VSO/R_ONE_MAT": "/VSO/R_ONE_MAT",
+									"/VSO/R_ONE_SORT": "/VSO/R_ONE_SORT",
+									"/VSO/R_PALHGT": "/VSO/R_PALHGT",
+									"/VSO/R_PAL_UL": "/VSO/R_PAL_UL",
+									"/VSO/R_PK_MAT": "/VSO/R_PK_MAT",
+									"/VSO/R_ULD_SIDE": "/VSO/R_ULD_SIDE",
+									"ABRVW": "ABRVW",
+									"ADRNR": "ADRNR",
+									"ALC": "ALC",
+									"ANRED": "ANRED",
+									"AUFSD": "AUFSD",
+									"BAHNE": "BAHNE",
+									"BAHNS": "BAHNS",
+									"BBBNR": "BBBNR",
+									"BBSNR": "BBSNR",
+									"BEGRU": "BEGRU",
+									"BRAN1": "BRAN1",
+									"BRAN2": "BRAN2",
+									"BRAN3": "BRAN3",
+									"BRAN4": "BRAN4",
+									"BRAN5": "BRAN5",
+									"BRSCH": "BRSCH",
+									"BUBKZ": "BUBKZ",
+									"CASSD": "CASSD",
+									"CCC01": "CCC01",
+									"CCC02": "CCC02",
+									"CCC03": "CCC03",
+									"CCC04": "CCC04",
+									"CFOPC": "CFOPC",
+									"CITYC": "CITYC",
+									"CIVVE": "CIVVE",
+									"CONFS": "CONFS",
+									"COUNC": "COUNC",
+									"DATLT": "DATLT",
+									"DEAR1": "DEAR1",
+									"DEAR2": "DEAR2",
+									"DEAR3": "DEAR3",
+									"DEAR4": "DEAR4",
+									"DEAR5": "DEAR5",
+									"DEAR6": "DEAR6",
+									"DTAMS": "DTAMS",
+									"DTAWS": "DTAWS",
+									"DUEFL": "DUEFL",
+									"EKONT": "EKONT",
+									"ERDAT": "ERDAT",
+									"ERNAM": "ERNAM",
+									"ETIKG": "ETIKG",
+									"EXABL": "EXABL",
+									"FAKSD": "FAKSD",
+									"FISKN": "FISKN",
+									"FITYP": "FITYP",
+									"GFORM": "GFORM",
+									"HZUOR": "HZUOR",
+									"INSPATDEBI": "INSPATDEBI",
+									"INSPBYDEBI": "INSPBYDEBI",
+									"JMJAH": "JMJAH",
+									"JMZAH": "JMZAH",
+									"J_1KFREPRE": "J_1KFREPRE",
+									"J_1KFTBUS": "J_1KFTBUS",
+									"J_1KFTIND": "J_1KFTIND",
+									"KATR1": "KATR1",
+									"KATR10": "KATR10",
+									"KATR2": "KATR2",
+									"KATR3": "KATR3",
+									"KATR4": "KATR4",
+									"KATR5": "KATR5",
+									"KATR6": "KATR6",
+									"KATR7": "KATR7",
+									"KATR8": "KATR8",
+									"KATR9": "KATR9",
+									"KDKG1": "KDKG1",
+									"KDKG2": "KDKG2",
+									"KDKG3": "KDKG3",
+									"KDKG4": "KDKG4",
+									"KDKG5": "KDKG5",
+									"KNAZK": "KNAZK",
+									"KNRZA": "KNRZA",
+									"KNURL": "KNURL",
+									"KONZS": "KONZS",
+									"KTOCD": "KTOCD",
+									"KTOKD": "KTOKD",
+									"KUKLA": "KUKLA",
+									"KUNNR": "KUNNR",
+									"LAND1": "LAND1",
+									"LIFNR": "LIFNR",
+									"LIFSD": "LIFSD",
+									"LOCCO": "LOCCO",
+									"LOEVM": "LOEVM",
+									"LZONE": "LZONE",
+									"MANDT": "MANDT",
+									"MCOD1": "MCOD1",
+									"MCOD2": "MCOD2",
+									"MCOD3": "MCOD3",
+									"MILVE": "MILVE",
+									"NAME1": "NAME1",
+									"NAME2": "NAME2",
+									"NAME3": "NAME3",
+									"NAME4": "NAME4",
+									"NIELS": "NIELS",
+									"NODEL": "NODEL",
+									"ORT01": "ORT01",
+									"ORT02": "ORT02",
+									"PERIV": "PERIV",
+									"PFACH": "PFACH",
+									"PFORT": "PFORT",
+									"PMT_OFFICE": "PMT_OFFICE",
+									"PSOFG": "PSOFG",
+									"PSOHS": "PSOHS",
+									"PSOIS": "PSOIS",
+									"PSON1": "PSON1",
+									"PSON2": "PSON2",
+									"PSON3": "PSON3",
+									"PSOO1": "PSOO1",
+									"PSOO2": "PSOO2",
+									"PSOO3": "PSOO3",
+									"PSOO4": "PSOO4",
+									"PSOO5": "PSOO5",
+									"PSOST": "PSOST",
+									"PSOTL": "PSOTL",
+									"PSOVN": "PSOVN",
+									"PSTL2": "PSTL2",
+									"PSTLZ": "PSTLZ",
+									"REGIO": "REGIO",
+									"RPMKR": "RPMKR",
+									"SORTL": "SORTL",
+									"SPERR": "SPERR",
+									"SPERZ": "SPERZ",
+									"SPRAS": "SPRAS",
+									"STCD1": "STCD1",
+									"STCD2": "STCD2",
+									"STCD3": "STCD3",
+									"STCD4": "STCD4",
+									"STCD5": "STCD5",
+									"STCDT": "STCDT",
+									"STCEG": "STCEG",
+									"STKZA": "STKZA",
+									"STKZN": "STKZN",
+									"STKZU": "STKZU",
+									"STRAS": "STRAS",
+									"TELBX": "TELBX",
+									"TELF1": "TELF1",
+									"TELF2": "TELF2",
+									"TELFX": "TELFX",
+									"TELTX": "TELTX",
+									"TELX1": "TELX1",
+									"TXJCD": "TXJCD",
+									"TXLW1": "TXLW1",
+									"TXLW2": "TXLW2",
+									"UMJAH": "UMJAH",
+									"UMSA1": "UMSA1",
+									"UMSAT": "UMSAT",
+									"UPDAT": "UPDAT",
+									"UPTIM": "UPTIM",
+									"UWAER": "UWAER",
+									"VBUND": "VBUND",
+									"WERKS": "WERKS",
+									"XCPDK": "XCPDK",
+									"XICMS": "XICMS",
+									"XKNZA": "XKNZA",
+									"XSUBT": "XSUBT",
+									"XXIPI": "XXIPI",
+									"XZEMP": "XZEMP",
+									"ZZADDRESS": "ZZADDRESS"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "KNA1_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_KNA1",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "KNA1_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNA1_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_KNA1]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute KNA1 SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [
+							{
+								"activity": "Execute KNMT SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/KNA1.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "KNVP_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Execute KNVP SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_ECC].[KNVP]",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"KUNNR": "KUNNR",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"SPART": "SPART",
+									"PARVW": "PARVW",
+									"PARZA": "PARZA",
+									"KUNN2": "KUNN2",
+									"LIFNR": "LIFNR",
+									"PERNR": "PERNR",
+									"PARNR": "PARNR",
+									"KNREF": "KNREF",
+									"DEFPA": "DEFPA"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "KNVP_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_KVNP",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Execute KNVP SSIS Package",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [
+							{
+								"activity": "Execute KNA1 SSIS Package",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/KNVP.dtsx"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "KNVP_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNVP_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_KNVP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/MAKT_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_MAKT')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]",
+				"[concat(variables('factoryId'), '/datasets/Mara_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_MARA')]",
+				"[concat(variables('factoryId'), '/datasets/MVKE_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_MVKE')]",
+				"[concat(variables('factoryId'), '/datasets/KNMT_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_KNMT')]",
+				"[concat(variables('factoryId'), '/datasets/KNA1_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_KNA1')]",
+				"[concat(variables('factoryId'), '/datasets/KNVP_DL')]",
+				"[concat(variables('factoryId'), '/datasets/SAP_ECC_KVNP')]",
+				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
+			]
 		}
 	]
 }
