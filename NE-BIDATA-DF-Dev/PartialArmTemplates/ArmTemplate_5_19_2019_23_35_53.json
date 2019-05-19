@@ -1,0 +1,630 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/CustomerDataShare_iPaaS')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
+						"type": "Lookup",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [SAP_ECC].[iPaaS-In] "
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_Fields",
+								"type": "DatasetReference"
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_Combination",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Copy_Data_From_iPaaS",
+									"type": "Copy",
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010"
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "RestCustomerDataShare",
+											"type": "DatasetReference",
+											"parameters": {
+												"UrlParam": "@item().UrlParam"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "iPaaS_in_CustomerDataShare_Sink",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									]
+								},
+								{
+									"name": "Stored Procedure1",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Copy_Data_From_iPaaS",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_ModifyColumnDefaultValue]",
+										"storedProcedureParameters": {
+											"ColumnName": {
+												"value": "Customer",
+												"type": "String"
+											},
+											"NewDefaultValue": {
+												"value": "@item().Customer",
+												"type": "String"
+											},
+											"SchemaName": {
+												"value": "stg_ECC",
+												"type": "String"
+											},
+											"TableName": {
+												"value": "Jason_iPaaS_in",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Stored Procedure2",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Stored Procedure1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_ModifyColumnDefaultValue]",
+										"storedProcedureParameters": {
+											"ColumnName": {
+												"value": "SalesOrganization",
+												"type": "String"
+											},
+											"NewDefaultValue": {
+												"value": "@item().SalesOrganization",
+												"type": "String"
+											},
+											"SchemaName": {
+												"value": "stg_ECC",
+												"type": "String"
+											},
+											"TableName": {
+												"value": "Jason_iPaaS_in",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Stored Procedure3",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Stored Procedure2",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_ModifyColumnDefaultValue]",
+										"storedProcedureParameters": {
+											"ColumnName": {
+												"value": "DistributionChannel",
+												"type": "String"
+											},
+											"NewDefaultValue": {
+												"value": "@item().DistributionChannel",
+												"type": "String"
+											},
+											"SchemaName": {
+												"value": "stg_ECC",
+												"type": "String"
+											},
+											"TableName": {
+												"value": "Jason_iPaaS_in",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "DB_Vienti",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Stored Procedure3",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"source": {
+											"type": "AzureDataLakeStoreSource",
+											"recursive": true
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table [adf_process].[ProciPAASJsonData]"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "DL_to_stg_CustomerDataShare_Json",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ReportingDB_AzureSqlTable",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "Copy Data1",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "DB_Vienti",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": "declare @JsonData nvarchar(max)\n\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData)\n\n\n \n\n\nselect json_value(products.value,'$.Id') ProductId, json_value(plcdates.value, '$.plc') Plc, json_value(plcdates.value, '$.date') date, NULL as empty1, NULL as empty2\n, NULL as empty3\nfrom OPENJSON(@JsonData, '$.Products') as products \n\nCross Apply OPENJSON(products.value,'$.plcdates') plcdates"
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "empty1",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "Customer",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "empty2",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "SalesOrganization",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "empty3",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "DistributionChannel",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ProductId",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Product",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Plc",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Plc",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "date",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Date",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable1",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "Ipaas_in_from_DB",
+											"type": "DatasetReference"
+										}
+									]
+								}
+							]
+						}
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/iPaaS_in_Fields')]",
+				"[concat(variables('factoryId'), '/datasets/RestCustomerDataShare')]",
+				"[concat(variables('factoryId'), '/datasets/iPaaS_in_CustomerDataShare_Sink')]",
+				"[concat(variables('factoryId'), '/datasets/DL_to_stg_CustomerDataShare_Json')]",
+				"[concat(variables('factoryId'), '/datasets/ReportingDB_AzureSqlTable')]",
+				"[concat(variables('factoryId'), '/datasets/AzureSqlTable1')]",
+				"[concat(variables('factoryId'), '/datasets/Ipaas_in_from_DB')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/RestCustomerDataShare')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "RestCustomerDataShare_IBM",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"UrlParam": {
+						"type": "string"
+					}
+				},
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": {
+						"value": "@dataset().UrlParam",
+						"type": "Expression"
+					},
+					"requestMethod": "GET",
+					"additionalHeaders": {
+						"Accept": "application/json"
+					}
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/iPaaS_in_CustomerDataShare_Sink')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "JsonFormat"
+					},
+					"fileName": {
+						"value": "@dataset().Filename",
+						"type": "Expression"
+					},
+					"folderPath": "iPaas"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/iPaaS_in_Fields')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SPRAS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Inventory feed activation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product catalog feed activation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer specific price included",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WAERK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PLTYP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "File name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Allow rerouting",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[SAP_ECC].[iPaaS-In]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DL_to_stg_CustomerDataShare_Json')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "Json",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "JsonFormat",
+						"jsonPathDefinition": {
+							"Json": "$"
+						}
+					},
+					"fileName": {
+						"value": "@dataset().Filename",
+						"type": "Expression"
+					},
+					"folderPath": "iPaas"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ReportingDB_AzureSqlTable')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "JsonData",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[adf_process].[ProciPAASJsonData]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/AzureSqlTable1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"tableName": "[[adf_process].[ProciPAASJsonData]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Ipaas_in_from_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "varchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "varchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "varchar"
+					},
+					{
+						"name": "Product",
+						"type": "varchar"
+					},
+					{
+						"name": "Plc",
+						"type": "varchar"
+					},
+					{
+						"name": "Date",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_ECC].[Jason_iPaaS_in]"
+				}
+			}
+		}
+	]
+}
