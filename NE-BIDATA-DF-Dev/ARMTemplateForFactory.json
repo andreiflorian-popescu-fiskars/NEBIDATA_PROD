@@ -179,6 +179,14 @@
 			"type": "string",
 			"defaultValue": "consumerinsight/Brand Tracking"
 		},
+		"DL_to_stg_CustomerDataShare_Json_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "@dataset().Filename"
+		},
+		"DL_to_stg_CustomerDataShare_Json_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "iPaas"
+		},
 		"DestinationDataset_km7_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "v_BIRST_Store_Attributes"
@@ -604,14 +612,6 @@
 		},
 		"SSIS-IR_properties_typeProperties_ssisProperties_customSetupScriptProperties_sasToken": {
 			"type": "secureString"
-		},
-		"DL_to_stg_CustomerDataShare_Json_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "@dataset().Filename"
-		},
-		"DL_to_stg_CustomerDataShare_Json_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "iPaas"
 		}
 	},
 	"variables": {
@@ -6582,7 +6582,10 @@
 												"type": "String"
 											},
 											"NewDefaultValue": {
-												"value": "@item().Customer",
+												"value": {
+													"value": "@item().Customer",
+													"type": "Expression"
+												},
 												"type": "String"
 											},
 											"SchemaName": {
@@ -6627,7 +6630,10 @@
 												"type": "String"
 											},
 											"NewDefaultValue": {
-												"value": "@item().SalesOrganization",
+												"value": {
+													"value": "@item().SalesOrganization",
+													"type": "Expression"
+												},
 												"type": "String"
 											},
 											"SchemaName": {
@@ -6672,7 +6678,10 @@
 												"type": "String"
 											},
 											"NewDefaultValue": {
-												"value": "@item().DistributionChannel",
+												"value": {
+													"value": "@item().DistributionChannel",
+													"type": "Expression"
+												},
 												"type": "String"
 											},
 											"SchemaName": {
@@ -10728,6 +10737,110 @@
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
 				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Master Inventory Feed Phase 2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "IPaaS Products",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "CustomerDataShare_iPaaS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Execute Pipeline IBM_iPaaS_In",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "IPaaS Products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "IBM_iPaaS_in",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "stg_DW_Jason_IPaaS_In",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute Pipeline IBM_iPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_Jason_iPaaS_in]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Customer Data Share Calc",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "stg_DW_Jason_IPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_Calc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/CustomerDataShare_iPaaS')]",
+				"[concat(variables('factoryId'), '/pipelines/IBM_iPaaS_in')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
 			]
 		},
 		{
@@ -16295,6 +16408,26 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/AzureSqlTable1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"tableName": "[[adf_process].[ProciPAASJsonData]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/BPIP_M02_blob_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -16962,6 +17095,46 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DL_to_stg_CustomerDataShare_Json')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "Json",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "JsonFormat",
+						"jsonPathDefinition": {
+							"Json": "$"
+						}
+					},
+					"fileName": {
+						"value": "[parameters('DL_to_stg_CustomerDataShare_Json_properties_typeProperties_fileName')]",
+						"type": "Expression"
+					},
+					"folderPath": "[parameters('DL_to_stg_CustomerDataShare_Json_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
 			]
 		},
 		{
@@ -26025,6 +26198,51 @@
 				],
 				"typeProperties": {
 					"tableName": "[[stg].[brand_tracking_interviewperson]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Ipaas_in_from_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "varchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "varchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "varchar"
+					},
+					{
+						"name": "Product",
+						"type": "varchar"
+					},
+					{
+						"name": "Plc",
+						"type": "varchar"
+					},
+					{
+						"name": "Date",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_ECC].[Jason_iPaaS_in]"
 				}
 			},
 			"dependsOn": [
@@ -35890,6 +36108,31 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ReportingDB_AzureSqlTable')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "JsonData",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[adf_process].[ProciPAASJsonData]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
 			]
 		},
 		{
@@ -47501,7 +47744,398 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DL_to_stg_CustomerDataShare_Json')]",
+			"name": "[concat(parameters('factoryName'), '/SAPBW_OpenHub_FAIPD21_FROM_PRODUCTION')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "SAP BW OPENHUB (PRODUCTION) IN USE !",
+				"activities": [
+					{
+						"name": "SAPBW_OpenHub_FAIPD21_source",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SapOpenHubSource"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSetting"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSetting",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SAPBW_OpenHub_FAIPD21_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAPBW_OpenHub_FAIPD21_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "SAP BW OpenHub"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SAPBW_OpenHub_FAIPD21_source')]",
+				"[concat(variables('factoryId'), '/datasets/SAPBW_OpenHub_FAIPD21_datalake_target')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_OpenHub_FAIPD21_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "SapOpenHub_test_FBP",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW OpenHub"
+				},
+				"annotations": [],
+				"type": "SapOpenHubTable",
+				"structure": [
+					{
+						"name": "OHREQUID",
+						"type": "Int32"
+					},
+					{
+						"name": "DATAPAKID",
+						"type": "Int32"
+					},
+					{
+						"name": "RECORD",
+						"type": "Int32"
+					},
+					{
+						"name": "CURTYPE",
+						"type": "String"
+					},
+					{
+						"name": "FISCPER",
+						"type": "String"
+					},
+					{
+						"name": "FISCVARNT",
+						"type": "String"
+					},
+					{
+						"name": "COMP_CODE",
+						"type": "String"
+					},
+					{
+						"name": "CO_AREA",
+						"type": "String"
+					},
+					{
+						"name": "COUNTRY",
+						"type": "String"
+					},
+					{
+						"name": "SOLD_TO",
+						"type": "String"
+					},
+					{
+						"name": "MATERIAL",
+						"type": "String"
+					},
+					{
+						"name": "DOC_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "SALESDEAL",
+						"type": "String"
+					},
+					{
+						"name": "SHIP_TO",
+						"type": "String"
+					},
+					{
+						"name": "BASE_UOM",
+						"type": "String"
+					},
+					{
+						"name": "CURRENCY",
+						"type": "String"
+					},
+					{
+						"name": "BILL_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "PSTNG_DATE",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZCATTR2",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZG_ABSMG",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VRPRS",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV100",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV101",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV102",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV110",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV200",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV201",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV202",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV203",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV204",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV205",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV206",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV208",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV209",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV210",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV211",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV212",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV213",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV215",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV216",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV217",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV218",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV231",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV232",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV233",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV234",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV235",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV237",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV238",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV239",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV315",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV800",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZBRAND",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZG_VV220",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV240",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV241",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV222",
+						"type": "Decimal"
+					},
+					{
+						"name": "CALDAY",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZBUS_UNIT",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZG_VV104",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV223",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV224",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV225",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/Z_LNTP_IN",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZG_VV106",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV111",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV243",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV244",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV801",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV226",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV249",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZG_VV250",
+						"type": "Decimal"
+					},
+					{
+						"name": "/BIC/ZPUR_RI",
+						"type": "String"
+					},
+					{
+						"name": "REC_TYPE",
+						"type": "String"
+					},
+					{
+						"name": "/BIC/ZG_NETSAL",
+						"type": "Decimal"
+					},
+					{
+						"name": "PROMOTION",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"openHubDestinationName": "FAIP_C21A",
+					"excludeLastRequest": false
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/SapOpenHub_test_FBP')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAPBW_OpenHub_FAIPD21_datalake_target')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -47509,229 +48143,26 @@
 					"referenceName": "DataLakeStorage",
 					"type": "LinkedServiceReference"
 				},
-				"parameters": {
-					"Filename": {
-						"type": "string"
-					}
+				"folder": {
+					"name": "SAP BW OpenHub"
 				},
 				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"structure": [
-					{
-						"name": "Json",
-						"type": "String"
-					}
-				],
+				"type": "DelimitedText",
 				"typeProperties": {
-					"format": {
-						"type": "JsonFormat",
-						"jsonPathDefinition": {
-							"Json": "$"
-						}
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "PROD_FAIP_D21_201607_201609.txt",
+						"folderPath": "SAPBW-OpenHub"
 					},
-					"fileName": {
-						"value": "[parameters('DL_to_stg_CustomerDataShare_Json_properties_typeProperties_fileName')]",
-						"type": "Expression"
-					},
-					"folderPath": "[parameters('DL_to_stg_CustomerDataShare_Json_properties_typeProperties_folderPath')]"
-				}
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/ReportingDB_AzureSqlTable')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "REPORTINGDEV",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "AzureSqlTable",
-				"schema": [
-					{
-						"name": "JsonData",
-						"type": "nvarchar"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[adf_process].[ProciPAASJsonData]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/AzureSqlTable1')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "REPORTINGDEV",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "AzureSqlTable",
-				"schema": [],
-				"typeProperties": {
-					"tableName": "[[adf_process].[ProciPAASJsonData]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Ipaas_in_from_DB')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDW",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"schema": [
-					{
-						"name": "Customer",
-						"type": "varchar"
-					},
-					{
-						"name": "SalesOrganization",
-						"type": "varchar"
-					},
-					{
-						"name": "DistributionChannel",
-						"type": "varchar"
-					},
-					{
-						"name": "Product",
-						"type": "varchar"
-					},
-					{
-						"name": "Plc",
-						"type": "varchar"
-					},
-					{
-						"name": "Date",
-						"type": "varchar"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_ECC].[Jason_iPaaS_in]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Master Inventory Feed Phase 2')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "IPaaS Products",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "CustomerDataShare_iPaaS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Execute Pipeline IBM_iPaaS_In",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IPaaS Products",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "IBM_iPaaS_in",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "stg_DW_Jason_IPaaS_In",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Execute Pipeline IBM_iPaaS_In",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_ECC].[stg_DW_Jason_iPaaS_in]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Customer Data Share Calc",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "stg_DW_Jason_IPaaS_In",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_Calc]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/CustomerDataShare_iPaaS')]",
-				"[concat(variables('factoryId'), '/pipelines/IBM_iPaaS_in')]",
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
 			]
 		}
 	]
