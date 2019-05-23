@@ -1,0 +1,541 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_to_Files')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values",
+						"type": "Lookup",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select customer,SalesOrganization,DistributionChannel,customer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.txt' as Filename from [SAP_ECC].[iPaaS-In] order by customer,SalesOrganization,DistributionChannel"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference"
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_Values",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "To_Files",
+									"type": "Copy",
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "  SELECT [Partner Number of Receiver]\n      ,[Document #]\n      ,[Creation Date]\n      ,[Creation Time]\n      ,[Line#]\n      ,[Vendor's Item]\n      ,[Customer's Material Number]\n      ,[Discontinued Status]\n      ,[Material's Description]\n      ,[Expitaion Date]\n      ,[UPC]\n      ,[QTY Ordered]\n      ,[UOM forQTY Ordered]\n      ,[Future Date]\n      ,[Future Quantity]\n  FROM [SAP_ECC].[Customer_Data_Share_Out]"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreWriteSetting"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSetting",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Partner Number of Receiver",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Partner Number of Receiver",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Document #",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Document #",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Creation Date",
+														"type": "DateTime"
+													},
+													"sink": {
+														"name": "Creation Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "Creation Time",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Creation Time",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Line#",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "Line#",
+														"type": "Int32"
+													}
+												},
+												{
+													"source": {
+														"name": "Vendor's Item",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Vendor's Item",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Customer's Material Number",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Customer's Material Number",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Discontinued Status",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Discontinued Status",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Material's Description",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Material's Description",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Expitaion Date",
+														"type": "DateTime"
+													},
+													"sink": {
+														"name": "Expitaion Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "UPC",
+														"type": "String"
+													},
+													"sink": {
+														"name": "UPC",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "QTY Ordered",
+														"type": "Int64"
+													},
+													"sink": {
+														"name": "QTY Ordered",
+														"type": "Int64"
+													}
+												},
+												{
+													"source": {
+														"name": "UOM forQTY Ordered",
+														"type": "String"
+													},
+													"sink": {
+														"name": "UOM forQTY Ordered",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Future Date",
+														"type": "DateTime"
+													},
+													"sink": {
+														"name": "Future Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "Future Quantity",
+														"type": "Int64"
+													},
+													"sink": {
+														"name": "Future Quantity",
+														"type": "Int64"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "CDS_DW_Out",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "CDS_Files",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": {
+													"value": "@item().Filename",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/iPaaS_in_kysely')]",
+				"[concat(variables('factoryId'), '/datasets/CDS_Files')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Master Inventory Feed Phase 2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "IPaaS Products",
+						"type": "ExecutePipeline",
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "CustomerDataShare_iPaaS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Execute Pipeline IBM_iPaaS_In",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "IPaaS Products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "IBM_iPaaS_in",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "stg_DW_Jason_IPaaS_In",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute Pipeline IBM_iPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_Jason_iPaaS_in]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Customer Data Share Calc",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "stg_DW_Jason_IPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_Calc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "CDS data to files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Customer Data Share Calc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Customer_Data_Share_to_Files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Customer_Data_Share_to_Files')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/CDS_Files')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": {
+							"value": "@dataset().Filename",
+							"type": "Expression"
+						},
+						"folderPath": "CustomerDataShare/OutputFiles"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Partner Number of Receiver",
+						"type": "String"
+					},
+					{
+						"name": "Document #",
+						"type": "String"
+					},
+					{
+						"name": "Creation Date",
+						"type": "String"
+					},
+					{
+						"name": "Creation Time",
+						"type": "String"
+					},
+					{
+						"name": "Line#",
+						"type": "String"
+					},
+					{
+						"name": "Vendor's Item",
+						"type": "String"
+					},
+					{
+						"name": "Customer's Material Number",
+						"type": "String"
+					},
+					{
+						"name": "Discontinued Status",
+						"type": "String"
+					},
+					{
+						"name": "Material's Description",
+						"type": "String"
+					},
+					{
+						"name": "Expitaion Date",
+						"type": "String"
+					},
+					{
+						"name": "UPC",
+						"type": "String"
+					},
+					{
+						"name": "QTY Ordered",
+						"type": "String"
+					},
+					{
+						"name": "UOM forQTY Ordered",
+						"type": "String"
+					},
+					{
+						"name": "Future Date",
+						"type": "String"
+					},
+					{
+						"name": "Future Quantity",
+						"type": "String"
+					}
+				]
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/iPaaS_in_kysely')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SPRAS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Inventory feed activation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product catalog feed activation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer specific price included",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WAERK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PLTYP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "File name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Allow rerouting",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[SAP_ECC].[iPaaS-In]"
+				}
+			}
+		}
+	]
+}
