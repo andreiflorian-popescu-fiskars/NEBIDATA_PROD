@@ -91,7 +91,7 @@
 							]
 						},
 						{
-							"name": "DB_Vienti",
+							"name": "sink json and identitity data to db",
 							"type": "Copy",
 							"dependsOn": [
 								{
@@ -118,6 +118,38 @@
 									"preCopyScript": {
 										"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = '''', item().Customer,'''' and SalesOrganization = '''', item().SalesOrganization, '''' and DistributionChannel = '''', item().DistributionChannel, '''' and PipeLineName ='''', pipeline().Pipeline,''')}",
 										"type": "Expression"
+									},
+									"sqlWriterStoredProcedureName": "[adf_process].[usp_ADFInsertIntoProciPAASJsonData]",
+									"sqlWriterTableType": "iPAASAssortmentJson",
+									"storedProcedureParameters": {
+										"Customer": {
+											"type": "String",
+											"value": {
+												"value": "@item().Customer",
+												"type": "Expression"
+											}
+										},
+										"DistributionChannel": {
+											"type": "String",
+											"value": {
+												"value": "@item().DistributionChannel",
+												"type": "Expression"
+											}
+										},
+										"PipeLineName": {
+											"type": "String",
+											"value": {
+												"value": "@pipeline().Pipeline",
+												"type": "Expression"
+											}
+										},
+										"SalesOrganization": {
+											"type": "String",
+											"value": {
+												"value": "@item().SalesOrganization",
+												"type": "Expression"
+											}
+										}
 									}
 								},
 								"enableStaging": false,
@@ -153,11 +185,11 @@
 							]
 						},
 						{
-							"name": "Copy Data1",
+							"name": "parsed json from db to dw",
 							"type": "Copy",
 							"dependsOn": [
 								{
-									"activity": "DB_Vienti",
+									"activity": "sink json and identitity data to db",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -173,7 +205,10 @@
 							"typeProperties": {
 								"source": {
 									"type": "AzureSqlSource",
-									"sqlReaderQuery": "declare @JsonData nvarchar(max)\n\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData)\n\n\n \n\n\nselect json_value(products.value,'$.Id') ProductId, json_value(plcdates.value, '$.plc') Plc, json_value(plcdates.value, '$.date') date, NULL as empty1, NULL as empty2\n, NULL as empty3\nfrom OPENJSON(@JsonData, '$.Products') as products \n\nCross Apply OPENJSON(products.value,'$.plcdates') plcdates"
+									"sqlReaderQuery": {
+										"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData where Customer = '''', item().Customer,'''' and SalesOrganization = '''', item().SalesOrganization, '''' and DistributionChannel = '''', item().DistributionChannel, '''' and PipeLineName ='''', pipeline().Pipeline,''', \n'select json_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date, NULL as empty1, NULL as empty2\n, NULL as empty3\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}",
+										"type": "Expression"
+									}
 								},
 								"sink": {
 									"type": "SqlDWSink",
