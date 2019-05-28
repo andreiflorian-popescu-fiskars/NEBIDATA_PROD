@@ -1,51 +1,7 @@
 {
-	"name": "FAIP_D21_FactFAIPD21_v2",
+	"name": "FAIPD21_MASTER",
 	"properties": {
-		"description": "Merges stage data to fact table.\nNew flle format",
 		"activities": [
-			{
-				"name": "usp_FactFAIPD21_v2",
-				"description": "This step updates the fact table with imported rows.",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"typeProperties": {
-					"storedProcedureName": "[sapbw].[usp_FactFAIPD21_v2]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunId",
-								"type": "Expression"
-							},
-							"type": "String"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				}
-			},
 			{
 				"name": "usp_StartAudit",
 				"type": "SqlServerStoredProcedure",
@@ -85,7 +41,7 @@
 							"type": "Int64"
 						},
 						"TargetTableName": {
-							"value": "sapbw.FactFAIPD21",
+							"value": null,
 							"type": "String"
 						}
 					}
@@ -96,11 +52,68 @@
 				}
 			},
 			{
+				"name": "OpenHub to datalake",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "X_SAPBW_OpenHub_FAIP_D21",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "datalake to stg",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "OpenHub to datalake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "X_STG_SAPBW_OpenHub_FAIP_D21",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "stg to fact",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "datalake to stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "F_FactFAIPD21",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
 				"name": "usp_EndAudit",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "usp_FactFAIPD21_v2",
+						"activity": "stg to fact",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -139,8 +152,7 @@
 			}
 		],
 		"folder": {
-			"name": "SAP BW - FAIP D21"
+			"name": "SAP BW OpenHub - FAIP D21"
 		}
-	},
-	"type": "Microsoft.DataFactory/factories/pipelines"
+	}
 }
