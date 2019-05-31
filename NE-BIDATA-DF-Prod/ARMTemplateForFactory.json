@@ -25672,27 +25672,6 @@
 						}
 					},
 					{
-						"name": "STG Cross",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_DimStorageLocation",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "STG_SC_SupplyChainInventory_Cross",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
 						"name": "usp_StartAudit",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [],
@@ -25797,7 +25776,7 @@
 								]
 							},
 							{
-								"activity": "STG SAP ECC",
+								"activity": "STG Rogaska",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -25840,7 +25819,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "usp_StartAudit",
+								"activity": "X_STG_ROGASKA",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -25900,8 +25879,35 @@
 						}
 					},
 					{
-						"name": "STG SAP ECC",
-						"type": "ExecutePipeline",
+						"name": "STG Cross",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DimStorageLocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_Cross]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG SAP_ECC",
+						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
 								"activity": "STG Cross",
@@ -25910,10 +25916,65 @@
 								]
 							}
 						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_SAP_ECC]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG Rogaska",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG SAP_ECC",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_Rogaska]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "X_STG_ROGASKA",
+						"description": "Copy files from ftp server and import to stg-tables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
-								"referenceName": "STG_SC_SupplyChainInventory_SAP_ECC",
+								"referenceName": "X_STG_ROGASKA",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -25929,12 +25990,11 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/STG_GMD_HFMCurrencyRate')]",
 				"[concat(variables('factoryId'), '/pipelines/GMD_HFMCurrencyRate')]",
-				"[concat(variables('factoryId'), '/pipelines/STG_SC_SupplyChainInventory_Cross')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
 				"[concat(variables('factoryId'), '/pipelines/SC_FactSupplyChainInventory')]",
 				"[concat(variables('factoryId'), '/pipelines/SC_FactSupplyChainInventory_to_REPORTINGPROD')]",
 				"[concat(variables('factoryId'), '/pipelines/GMD_DimStorageLocation to REPORTINGPROD')]",
-				"[concat(variables('factoryId'), '/pipelines/STG_SC_SupplyChainInventory_SAP_ECC')]"
+				"[concat(variables('factoryId'), '/pipelines/X_STG_ROGASKA')]"
 			]
 		},
 		{
@@ -71077,13 +71137,6 @@
 							"type": "PipelineReference"
 						},
 						"parameters": {}
-					},
-					{
-						"pipelineReference": {
-							"referenceName": "X_STG_ROGASKA",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
 					}
 				],
 				"type": "ScheduleTrigger",
@@ -71109,8 +71162,7 @@
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/JDE_MASTER')]",
-				"[concat(variables('factoryId'), '/pipelines/X_STG_ROGASKA')]"
+				"[concat(variables('factoryId'), '/pipelines/JDE_MASTER')]"
 			]
 		},
 		{
@@ -71313,13 +71365,6 @@
 							"type": "PipelineReference"
 						},
 						"parameters": {}
-					},
-					{
-						"pipelineReference": {
-							"referenceName": "X_STG_ROGASKA",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
 					}
 				],
 				"type": "ScheduleTrigger",
@@ -71347,8 +71392,7 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/FAIP_C16_Standard_Cost_pipeline')]",
 				"[concat(variables('factoryId'), '/pipelines/JDE_MASTER')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_MASTER')]",
-				"[concat(variables('factoryId'), '/pipelines/X_STG_ROGASKA')]"
+				"[concat(variables('factoryId'), '/pipelines/Cross_MASTER')]"
 			]
 		},
 		{
