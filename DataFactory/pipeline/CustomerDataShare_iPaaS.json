@@ -5,6 +5,14 @@
 			{
 				"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
 				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "truncate stg table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -15,7 +23,7 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlDWSource",
-						"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [dbo].[iPaaS-In] where Customer = '0000466088'"
+						"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [SAP_ECC].[iPaaS-In] "
 					},
 					"dataset": {
 						"referenceName": "iPaaS_in_Fields",
@@ -40,14 +48,15 @@
 						"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
 						"type": "Expression"
 					},
-					"isSequential": true,
+					"isSequential": false,
+					"batchCount": 3,
 					"activities": [
 						{
 							"name": "Copy_Data_From_iPaaS",
 							"type": "Copy",
 							"policy": {
 								"timeout": "7.00:00:00",
-								"retry": 0,
+								"retry": 2,
 								"retryIntervalInSeconds": 30,
 								"secureOutput": false,
 								"secureInput": false
@@ -68,10 +77,7 @@
 									"referenceName": "RestCustomerDataShare",
 									"type": "DatasetReference",
 									"parameters": {
-										"UrlParam": {
-											"value": "@item().UrlParam",
-											"type": "Expression"
-										}
+										"UrlParam": "@item().UrlParam"
 									}
 								}
 							],
@@ -80,161 +86,17 @@
 									"referenceName": "iPaaS_in_CustomerDataShare_Sink",
 									"type": "DatasetReference",
 									"parameters": {
-										"Filename": {
-											"value": "@item().Filename",
-											"type": "Expression"
-										}
+										"Filename": "@item().Filename"
 									}
 								}
 							]
 						},
 						{
-							"name": "Stored Procedure1",
-							"type": "SqlServerStoredProcedure",
-							"dependsOn": [
-								{
-									"activity": "Copy_Data_From_iPaaS",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "7.00:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"typeProperties": {
-								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
-								"storedProcedureParameters": {
-									"ColumnName": {
-										"value": "Customer",
-										"type": "String"
-									},
-									"NewDefaultValue": {
-										"value": {
-											"value": "@item().Customer",
-											"type": "Expression"
-										},
-										"type": "String"
-									},
-									"SchemaName": {
-										"value": "stg_SAP_ECC",
-										"type": "String"
-									},
-									"TableName": {
-										"value": "Jason_iPaaS_in",
-										"type": "String"
-									}
-								}
-							},
-							"linkedServiceName": {
-								"referenceName": "BIDATA_PROD_SQL_DW",
-								"type": "LinkedServiceReference"
-							}
-						},
-						{
-							"name": "Stored Procedure2",
-							"type": "SqlServerStoredProcedure",
-							"dependsOn": [
-								{
-									"activity": "Stored Procedure1",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "7.00:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"typeProperties": {
-								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
-								"storedProcedureParameters": {
-									"ColumnName": {
-										"value": "SalesOrganization",
-										"type": "String"
-									},
-									"NewDefaultValue": {
-										"value": {
-											"value": "@item().SalesOrganization",
-											"type": "Expression"
-										},
-										"type": "String"
-									},
-									"SchemaName": {
-										"value": "stg_SAP_ECC",
-										"type": "String"
-									},
-									"TableName": {
-										"value": "Jason_iPaaS_in",
-										"type": "String"
-									}
-								}
-							},
-							"linkedServiceName": {
-								"referenceName": "BIDATA_PROD_SQL_DW",
-								"type": "LinkedServiceReference"
-							}
-						},
-						{
-							"name": "Stored Procedure3",
-							"type": "SqlServerStoredProcedure",
-							"dependsOn": [
-								{
-									"activity": "Stored Procedure2",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "7.00:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"typeProperties": {
-								"storedProcedureName": "[dbo].[usp_ModifyColumnDefaultValue]",
-								"storedProcedureParameters": {
-									"ColumnName": {
-										"value": "DistributionChannel",
-										"type": "String"
-									},
-									"NewDefaultValue": {
-										"value": {
-											"value": "@item().DistributionChannel",
-											"type": "Expression"
-										},
-										"type": "String"
-									},
-									"SchemaName": {
-										"value": "stg_SAP_ECC",
-										"type": "String"
-									},
-									"TableName": {
-										"value": "Jason_iPaaS_in",
-										"type": "String"
-									}
-								}
-							},
-							"linkedServiceName": {
-								"referenceName": "BIDATA_PROD_SQL_DW",
-								"type": "LinkedServiceReference"
-							}
-						},
-						{
-							"name": "DB_vienti",
+							"name": "sink json and identitity data to db",
 							"type": "Copy",
 							"dependsOn": [
 								{
-									"activity": "Stored Procedure3",
+									"activity": "Copy_Data_From_iPaaS",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -253,16 +115,58 @@
 									"recursive": true
 								},
 								"sink": {
-									"type": "SqlSink",
-									"writeBatchSize": 10000,
-									"preCopyScript": "truncate table [adf_process].[ProciPAASJsonData]"
+									"type": "AzureSqlSink",
+									"preCopyScript": {
+										"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,'''')}",
+										"type": "Expression"
+									},
+									"sqlWriterStoredProcedureName": "[adf_process].[usp_ADFInsertIntoProciPAASJsonData]",
+									"sqlWriterTableType": "adf_process.iPAASAssortmentJson",
+									"storedProcedureParameters": {
+										"Customer": {
+											"type": "String",
+											"value": {
+												"value": "@item().Customer",
+												"type": "Expression"
+											}
+										},
+										"DistributionChannel": {
+											"type": "String",
+											"value": {
+												"value": "@item().DistributionChannel",
+												"type": "Expression"
+											}
+										},
+										"PipeLineName": {
+											"type": "String",
+											"value": {
+												"value": "@pipeline().Pipeline",
+												"type": "Expression"
+											}
+										},
+										"SalesOrganization": {
+											"type": "String",
+											"value": {
+												"value": "@item().SalesOrganization",
+												"type": "Expression"
+											}
+										}
+									}
 								},
 								"enableStaging": false,
 								"translator": {
 									"type": "TabularTranslator",
-									"columnMappings": {
-										"Json": "JsonData"
-									}
+									"mappings": [
+										{
+											"source": {
+												"name": "Json"
+											},
+											"sink": {
+												"name": "JsonData",
+												"type": "String"
+											}
+										}
+									]
 								}
 							},
 							"inputs": [
@@ -270,26 +174,23 @@
 									"referenceName": "DL_to_stg_CustomerDataShare_Json",
 									"type": "DatasetReference",
 									"parameters": {
-										"Filename": {
-											"value": "@item().Filename",
-											"type": "Expression"
-										}
+										"Filename": "@item().Filename"
 									}
 								}
 							],
 							"outputs": [
 								{
-									"referenceName": "AzureSqlTable1",
+									"referenceName": "ReportingDB_AzureSqlTable",
 									"type": "DatasetReference"
 								}
 							]
 						},
 						{
-							"name": "Copy Data1",
+							"name": "parsed json from db to dw",
 							"type": "Copy",
 							"dependsOn": [
 								{
-									"activity": "DB_vienti",
+									"activity": "sink json and identitity data to db",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -304,30 +205,80 @@
 							},
 							"typeProperties": {
 								"source": {
-									"type": "SqlSource",
-									"sqlReaderQuery": "declare @JsonData nvarchar(max)\n\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData)\n\n\n \n\n\nselect json_value(products.value,'$.Id') ProductId, json_value(plcdates.value, '$.plc') Plc, json_value(plcdates.value, '$.date') date, NULL as empty1, NULL as empty2\n, NULL as empty3\nfrom OPENJSON(@JsonData, '$.Products') as products \n\nCross Apply OPENJSON(products.value,'$.plcdates') plcdates"
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,\n''')\nselect ''', item().Customer, ''' as Customer, ''', item().SalesOrganization, ''' as SalesOrganization, ''', \nitem().DistributionChannel, ''' as DistributionChannel ,\njson_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}",
+										"type": "Expression"
+									}
 								},
 								"sink": {
 									"type": "SqlDWSink",
-									"allowPolyBase": false,
-									"writeBatchSize": 10000
+									"allowPolyBase": false
 								},
 								"enableStaging": false,
 								"translator": {
 									"type": "TabularTranslator",
-									"columnMappings": {
-										"empty1": "Customer",
-										"empty2": "SalesOrganization",
-										"empty3": "DistributionChannel",
-										"ProductId": "Product",
-										"Plc": "Plc",
-										"date": "Date"
-									}
+									"mappings": [
+										{
+											"source": {
+												"name": "Customer"
+											},
+											"sink": {
+												"name": "Customer",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SalesOrganization"
+											},
+											"sink": {
+												"name": "SalesOrganization",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "DistributionChannel"
+											},
+											"sink": {
+												"name": "DistributionChannel",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "ProductId"
+											},
+											"sink": {
+												"name": "Product",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Plc"
+											},
+											"sink": {
+												"name": "Plc",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "date"
+											},
+											"sink": {
+												"name": "Date",
+												"type": "String"
+											}
+										}
+									]
 								}
 							},
 							"inputs": [
 								{
-									"referenceName": "AzureSqlTable2",
+									"referenceName": "AzureSqlTable1",
 									"type": "DatasetReference"
 								}
 							],
@@ -340,8 +291,38 @@
 						}
 					]
 				}
+			},
+			{
+				"name": "truncate stg table",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[TruncateTable]",
+					"storedProcedureParameters": {
+						"SchemaName": {
+							"value": "stg_ECC",
+							"type": "String"
+						},
+						"TableName": {
+							"value": "Jason_iPaaS_in",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
 			}
-		]
-	},
-	"type": "Microsoft.DataFactory/factories/pipelines"
+		],
+		"folder": {
+			"name": "SAP ECC"
+		}
+	}
 }
