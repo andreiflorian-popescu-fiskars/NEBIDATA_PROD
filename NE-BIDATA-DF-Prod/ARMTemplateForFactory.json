@@ -995,6 +995,14 @@
 			"type": "string",
 			"defaultValue": "CIM/prod/inbound/cross"
 		},
+		"Retsoh_history_datalake_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "RETSO*.*"
+		},
+		"Retsoh_history_datalake_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "crossdata/dailydata_backup"
+		},
 		"SAPBW_FAIP_C21_DL_folder_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": ""
@@ -9541,7 +9549,7 @@
 								"type": "SqlDWSink",
 								"allowPolyBase": true,
 								"writeBatchSize": 10000,
-								"preCopyScript": "truncate table stg_cross.retsohwf_import;",
+								"preCopyScript": "truncate table stg_cross.retsohwf_import_v2;",
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -9557,7 +9565,30 @@
 								"path": "temppolybasecontainer"
 							},
 							"enableSkipIncompatibleRow": true,
-							"dataIntegrationUnits": 0
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"ProductCode": "ProductCode",
+									"ProductDescription": "ProductDescription",
+									"LocationCode": "LocationCode",
+									"LocationType": "LocationType",
+									"LocationBranch": "LocationBranch",
+									"LocationDescription": "LocationDescription",
+									"Date": "Date",
+									"StockOnHand": "StockOnHand",
+									"StockOnHand_Multiplied_By_CurrentCost": "StockOnHand_Multiplied_By_CurrentCost",
+									"ProductGroup": "ProductGroup",
+									"ProductPattern": "ProductPattern",
+									"ExternalLocation": "ExternalLocation",
+									"BarCode": "BarCode",
+									"Department": "Department",
+									"filler1": "filler1",
+									"filler2": "filler2",
+									"DateStamp": "DateStamp"
+								}
+							}
 						},
 						"inputs": [
 							{
@@ -38707,6 +38738,131 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/retsoh history')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server and update tables in Azure SQL DW",
+				"activities": [
+					{
+						"name": "Copy_retsohwf_to_sqldw",
+						"description": "",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.retsohwf_import_v2;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"ProductCode": "ProductCode",
+									"ProductDescription": "ProductDescription",
+									"LocationCode": "LocationCode",
+									"LocationType": "LocationType",
+									"LocationBranch": "LocationBranch",
+									"LocationDescription": "LocationDescription",
+									"Date": "Date",
+									"StockOnHand": "StockOnHand",
+									"StockOnHand_Multiplied_By_CurrentCost": "StockOnHand_Multiplied_By_CurrentCost",
+									"ProductGroup": "ProductGroup",
+									"ProductPattern": "ProductPattern",
+									"ExternalLocation": "ExternalLocation",
+									"BarCode": "BarCode",
+									"Department": "Department",
+									"filler1": "filler1",
+									"filler2": "filler2",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Retsoh_history_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Retsoh_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "retsohwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_retsohwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[retsohwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/Retsoh_history_datalake')]",
+				"[concat(variables('factoryId'), '/datasets/Retsoh_sqldw_target')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Answer_datalake_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -65849,6 +66005,14 @@
 						"type": "String"
 					},
 					{
+						"name": "filler1",
+						"type": "String"
+					},
+					{
+						"name": "filler2",
+						"type": "String"
+					},
+					{
 						"name": "DateStamp",
 						"type": "String"
 					}
@@ -66004,6 +66168,113 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Retsoh_history_datalake')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "ProductCode",
+						"type": "String"
+					},
+					{
+						"name": "ProductDescription",
+						"type": "String"
+					},
+					{
+						"name": "LocationCode",
+						"type": "String"
+					},
+					{
+						"name": "LocationType",
+						"type": "String"
+					},
+					{
+						"name": "LocationBranch",
+						"type": "String"
+					},
+					{
+						"name": "LocationDescription",
+						"type": "String"
+					},
+					{
+						"name": "Date",
+						"type": "String"
+					},
+					{
+						"name": "StockOnHand",
+						"type": "String"
+					},
+					{
+						"name": "StockOnHand_Multiplied_By_CurrentCost",
+						"type": "String"
+					},
+					{
+						"name": "ProductGroup",
+						"type": "String"
+					},
+					{
+						"name": "ProductPattern",
+						"type": "String"
+					},
+					{
+						"name": "ExternalLocation",
+						"type": "String"
+					},
+					{
+						"name": "BarCode",
+						"type": "String"
+					},
+					{
+						"name": "Department",
+						"type": "String"
+					},
+					{
+						"name": "filler1",
+						"type": "String"
+					},
+					{
+						"name": "filler2",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "^",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": false
+					},
+					"fileName": "[parameters('Retsoh_history_datalake_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('Retsoh_history_datalake_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Retsoh_sqldw_target')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -66079,12 +66350,20 @@
 						"type": "String"
 					},
 					{
+						"name": "filler1",
+						"type": "String"
+					},
+					{
+						"name": "filler2",
+						"type": "String"
+					},
+					{
 						"name": "DateStamp",
 						"type": "String"
 					}
 				],
 				"typeProperties": {
-					"tableName": "[[stg_cross].[retsohwf_import]"
+					"tableName": "[[stg_cross].[retsohwf_import_v2]"
 				}
 			},
 			"dependsOn": [
