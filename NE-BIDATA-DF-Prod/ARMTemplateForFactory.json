@@ -1043,6 +1043,14 @@
 			"type": "string",
 			"defaultValue": "SAP-ECC"
 		},
+		"STG_ROGASKA_inbound_delete_folder_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "*.TXT"
+		},
+		"STG_ROGASKA_inbound_delete_folder_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "Rogaska/inbound"
+		},
 		"STG_SAPBW_FAIP_C21_DL_source_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "*.txt"
@@ -36953,7 +36961,14 @@
 					{
 						"name": "SALESFI to datalake",
 						"type": "Copy",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Delete old files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -37086,6 +37101,7 @@
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSetting",
 									"recursive": false,
+									"wildcardFileName": "SALESFI*.TXT",
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -37166,6 +37182,7 @@
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSetting",
 									"recursive": false,
+									"wildcardFileName": "MASTERFI*.TXT",
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -37246,6 +37263,7 @@
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSetting",
 									"recursive": false,
+									"wildcardFileName": "SLSORDFI*.TXT",
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -37326,6 +37344,7 @@
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSetting",
 									"recursive": false,
+									"wildcardFileName": "STOCKFI*.TXT",
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -37406,6 +37425,7 @@
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSetting",
 									"recursive": false,
+									"wildcardFileName": "CUSTDSCFI*.TXT",
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -37460,6 +37480,89 @@
 							"referenceName": "BIDATA_PROD_SQL_DW",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "daily files to archive",
+						"description": "Copy files from inbound-folder to inbound_backup-folder",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting",
+									"recursive": false,
+									"wildcardFileName": "*.*",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSetting"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSetting",
+									"quoteAllText": true,
+									"fileExtension": ".TXT"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "STG_ROGASKA_datalake_inbound_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "STG_ROGASKA_datalake_inbound_backup_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Delete old files",
+						"description": "Delete previous files from inbound-folder",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "daily files to archive",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "STG_ROGASKA_inbound_delete_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false
+						}
 					}
 				],
 				"folder": {
@@ -37488,7 +37591,10 @@
 				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_datalake_source')]",
 				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_STOCKFI_sqldw_target')]",
 				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_CUSTDSCFI_sqldw_target')]"
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_CUSTDSCFI_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_datalake_inbound_folder')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_datalake_inbound_backup_folder')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_inbound_delete_folder')]"
 			]
 		},
 		{
@@ -75394,6 +75500,87 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_datalake_inbound_backup_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound_backup"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_datalake_inbound_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_inbound_delete_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"fileName": "[parameters('STG_ROGASKA_inbound_delete_folder_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('STG_ROGASKA_inbound_delete_folder_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/STG_SAPBW_FAIP_C21_DL_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -77707,7 +77894,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "CUSTDSCFI.TXT",
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -77738,7 +77924,10 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "CUSTDSCFI.TXT",
+						"fileName": {
+							"value": "@concat('CUSTDSCFI_', formatDateTime(utcnow(),'yyyyMMdd'), '.TXT')",
+							"type": "Expression"
+						},
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -77799,7 +77988,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "MASTERFI.TXT",
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -77830,7 +78018,10 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "MASTERFI.TXT",
+						"fileName": {
+							"value": "@concat('MASTERFI_', formatDateTime(utcnow(),'yyyyMMdd'), '.TXT')\n",
+							"type": "Expression"
+						},
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -77891,7 +78082,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "SALESFI.TXT",
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -77922,7 +78112,10 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "SALESFI.TXT",
+						"fileName": {
+							"value": "@concat('SALESFI_', formatDateTime(utcnow(),'yyyyMMdd'), '.TXT')",
+							"type": "Expression"
+						},
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -78016,7 +78209,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "SLSORDFI.TXT",
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -78047,7 +78239,10 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "SLSORDFI.TXT",
+						"fileName": {
+							"value": "@concat('SLSORDFI_', formatDateTime(utcnow(),'yyyyMMdd'), '.TXT')",
+							"type": "Expression"
+						},
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -78149,7 +78344,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "STOCKFI.TXT",
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
@@ -78180,7 +78374,10 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "STOCKFI.TXT",
+						"fileName": {
+							"value": "@concat('STOCKFI_', formatDateTime(utcnow(),'yyyyMMdd'), '.TXT')",
+							"type": "Expression"
+						},
 						"folderPath": "Rogaska/inbound"
 					},
 					"columnDelimiter": "|",
