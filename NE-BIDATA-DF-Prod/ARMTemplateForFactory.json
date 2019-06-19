@@ -95,6 +95,14 @@
 			"type": "string",
 			"defaultValue": "@{pipeline().parameters.folderpath}"
 		},
+		"AzureDataLakeStoreFile1_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": ""
+		},
+		"AzureDataLakeStoreFile1_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "CustomerDataShare/ProductCatalog/Inputs/FTP"
+		},
 		"BPIP_M02_blob_forecast_source_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "BPIP_M02*.csv"
@@ -382,6 +390,10 @@
 		"IBM_iPaaS_in_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "iPaas/Inputs"
+		},
+		"Image_FTP_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": ""
 		},
 		"Image_FTP_properties_typeProperties_folderPath": {
 			"type": "string",
@@ -11915,7 +11927,7 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "Copy Data1",
+						"name": "FTP Pic test",
 						"type": "Copy",
 						"dependsOn": [],
 						"policy": {
@@ -11929,7 +11941,8 @@
 						"typeProperties": {
 							"source": {
 								"type": "FileSystemSource",
-								"recursive": true
+								"recursive": false,
+								"maxConcurrentConnections": 2
 							},
 							"sink": {
 								"type": "AzureDataLakeStoreSink"
@@ -11938,14 +11951,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "CustomerDataShare_FTP_Images",
+								"referenceName": "Image_FTP",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "CustomerDataShare",
+								"referenceName": "AzureDataLakeStoreFile1",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -11954,7 +11967,14 @@
 					{
 						"name": "Get Metadata1",
 						"type": "GetMetadata",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "FTP Pic test",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -11965,19 +11985,32 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "Image_FTP",
+								"referenceName": "metadata_pic_test",
 								"type": "DatasetReference",
 								"parameters": {}
+							},
+							"fieldList": [
+								"itemName",
+								"size"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSetting"
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSetting"
 							}
 						}
 					}
 				],
+				"folder": {
+					"name": "DataShare/ProductCatalog"
+				},
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/CustomerDataShare_FTP_Images')]",
-				"[concat(variables('factoryId'), '/datasets/CustomerDataShare')]",
-				"[concat(variables('factoryId'), '/datasets/Image_FTP')]"
+				"[concat(variables('factoryId'), '/datasets/Image_FTP')]",
+				"[concat(variables('factoryId'), '/datasets/AzureDataLakeStoreFile1')]",
+				"[concat(variables('factoryId'), '/datasets/metadata_pic_test')]"
 			]
 		},
 		{
@@ -12046,7 +12079,7 @@
 										"source": {
 											"type": "SqlDWSource",
 											"sqlReaderQuery": {
-												"value": "SELECT [Partner Number of Receiver]\n,[Document #]\n,[Creation Date]\n,[Creation Time]\n,[Line#]\n,[Vendor's Item]\n,[Customer's Material Number]\n,[Discontinued Status]\n,[Material's Description]\n,[Expitaion Date]\n,[UPC]\n,[QTY Ordered]\n,[UOM forQTY Ordered]\n,[Future Date]\n,[Future Quantity]\nFROM [SAP_ECC].[Customer_Data_Share_Out]\nWHERE\n[Customer_Data_Share_Out].[Partner Number of Receiver] = '@{Item().customer}'\nand [Customer_Data_Share_Out].[Sales_Organisation] = '@{Item().SalesOrganization}'\nand [Customer_Data_Share_Out].[Distribution_Channel] = '@{Item().DistributionChannel}'\nORDER BY\n[Line#]",
+												"value": "SELECT [Partner Number of Receiver]\n,[Document #]\n,[Creation Date]\n,[Creation Time]\n,[Line#]\n,[Vendor's Item]\n,[Customer's Material Number]\n,[Discontinued Status]\n,[Material's Description]\n,[Expiration Date]\n,[UPC]\n,[QTY Ordered]\n,[UOM forQTY Ordered]\n,[Future Date]\n,[Future Quantity]\nFROM [SAP_ECC].[Customer_Data_Share_Out]\nWHERE\n[Customer_Data_Share_Out].[Partner Number of Receiver] = '@{Item().customer}'\nand [Customer_Data_Share_Out].[Sales_Organisation] = '@{Item().SalesOrganization}'\nand [Customer_Data_Share_Out].[Distribution_Channel] = '@{Item().DistributionChannel}'\nORDER BY\n[Line#]",
 												"type": "Expression"
 											}
 										},
@@ -12161,7 +12194,7 @@
 														"type": "DateTime"
 													},
 													"sink": {
-														"name": "Expitaion Date",
+														"name": "Expiration Date",
 														"type": "DateTime"
 													}
 												},
@@ -29145,6 +29178,7 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
+				"description": "Copies only last 4 days from DW to DB.",
 				"activities": [
 					{
 						"name": "usp_StartAudit",
@@ -29187,7 +29221,7 @@
 									"type": "Int64"
 								},
 								"TargetTableName": {
-									"value": null,
+									"value": "",
 									"type": "String"
 								}
 							}
@@ -29218,12 +29252,13 @@
 						"userProperties": [],
 						"typeProperties": {
 							"source": {
-								"type": "SqlDWSource"
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT [LocalProductKEY]\n      ,[GlobalProductKEY]\n      ,[DateKEY]\n      ,[StorageLocationKEY]\n      ,[Quantity]\n      ,[Quantity_UoM]\n      ,[Value_LCUR]\n      ,[Currency_LCUR]\n      ,[Value_RCUR]\n      ,[Currency_RCUR]\n      ,[SourceSystemCode]\nFROM\n\t[supply_chain].[FactSupplyChainInventory]\nwhere\n\t[DateKEY] >= cast( convert( varchar(8), getdate() -4, 112) as int )"
 							},
 							"sink": {
 								"type": "AzureSqlSink",
 								"writeBatchSize": 10000,
-								"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory];"
+								"preCopyScript": "delete from [supply_chain].[FactSupplyChainInventory]\nwhere\n\t[DateKEY] >= cast( convert( varchar(8), getdate() -4, 112) as int );"
 							},
 							"enableStaging": false,
 							"translator": {
@@ -40155,6 +40190,26 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/AzureDataLakeStoreFile1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"fileName": "[parameters('AzureDataLakeStoreFile1_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('AzureDataLakeStoreFile1_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/AzureSqlTable')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -41405,7 +41460,7 @@
 						"type": "varchar"
 					},
 					{
-						"name": "Expitaion Date",
+						"name": "Expiration Date",
 						"type": "date"
 					},
 					{
@@ -41515,7 +41570,7 @@
 						"type": "String"
 					},
 					{
-						"name": "Expitaion Date",
+						"name": "Expiration Date",
 						"type": "String"
 					},
 					{
@@ -47241,15 +47296,7 @@
 					}
 				],
 				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": ",",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
+					"fileName": "[parameters('Image_FTP_properties_typeProperties_fileName')]",
 					"folderPath": "[parameters('Image_FTP_properties_typeProperties_folderPath')]"
 				}
 			},
@@ -80019,6 +80066,33 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/metadata_pic_test')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "*.jpg",
+						"folderPath": "CustomerDataShare/ProductCatalog/Inputs/FTP"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		},
 		{

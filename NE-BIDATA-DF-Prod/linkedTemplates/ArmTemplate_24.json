@@ -7,6 +7,14 @@
 			"metadata": "Data Factory Name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
 		},
+		"Stkintwf_ftp_source_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "STKINTWF*.TXT"
+		},
+		"Stkintwf_ftp_source_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "CIM/prod/inbound/cross"
+		},
 		"Stockwf_ftp_source_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "STOCKWF*.TXT"
@@ -20,6 +28,92 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/SourceDataset_zn2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"typeProperties": {
+					"tableName": "[[dbo].[v_BIRST_Global_Customer_Attributes]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Stkintwf_ftp_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "FileShare",
+				"structure": [
+					{
+						"name": "Prop_0",
+						"type": "String"
+					},
+					{
+						"name": "Prop_1",
+						"type": "String"
+					},
+					{
+						"name": "Prop_2",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "Prop_4",
+						"type": "String"
+					},
+					{
+						"name": "Prop_5",
+						"type": "String"
+					},
+					{
+						"name": "Prop_6",
+						"type": "String"
+					},
+					{
+						"name": "Prop_7",
+						"type": "String"
+					},
+					{
+						"name": "Prop_8",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "^",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": false
+					},
+					"fileName": "[parameters('Stkintwf_ftp_source_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('Stkintwf_ftp_source_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/Stockwf_ftp_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
@@ -1995,7 +2089,8 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/Stockwf_ftp_source')]"
+				"[concat(variables('factoryId'), '/datasets/Stockwf_ftp_source')]",
+				"[concat(variables('factoryId'), '/datasets/Stkintwf_ftp_source')]"
 			]
 		},
 		{
@@ -2005,7 +2100,7 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "Copy Data1",
+						"name": "FTP Pic test",
 						"type": "Copy",
 						"dependsOn": [],
 						"policy": {
@@ -2019,7 +2114,8 @@
 						"typeProperties": {
 							"source": {
 								"type": "FileSystemSource",
-								"recursive": true
+								"recursive": false,
+								"maxConcurrentConnections": 2
 							},
 							"sink": {
 								"type": "AzureDataLakeStoreSink"
@@ -2028,14 +2124,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "CustomerDataShare_FTP_Images",
+								"referenceName": "Image_FTP",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "CustomerDataShare",
+								"referenceName": "AzureDataLakeStoreFile1",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -2044,7 +2140,14 @@
 					{
 						"name": "Get Metadata1",
 						"type": "GetMetadata",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "FTP Pic test",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -2055,13 +2158,26 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "Image_FTP",
+								"referenceName": "metadata_pic_test",
 								"type": "DatasetReference",
 								"parameters": {}
+							},
+							"fieldList": [
+								"itemName",
+								"size"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSetting"
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSetting"
 							}
 						}
 					}
 				],
+				"folder": {
+					"name": "DataShare/ProductCatalog"
+				},
 				"annotations": []
 			},
 			"dependsOn": []
@@ -4001,356 +4117,6 @@
 				],
 				"folder": {
 					"name": "MDS CIM"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MD_Customer_Master_Pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "KNA1_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNA1",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNMT_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNA1_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNMT",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVH_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVP_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVH",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVP_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNMT_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVP",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVV_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVH_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVV",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNA_DL_To_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNA1_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNA1_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNMT_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNMT_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNMT_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVP_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVP_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVP_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVV_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVV_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVV_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "KNVH_DL_toDL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "KNVH_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "KNVH_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP_Loading_Master_Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MD_Material_Master_Pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "MAKT_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MAKT",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MARA_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MAKT_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MARA",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MVKE_SAP_to_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MARA_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MVKE",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MAKT_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MAKT_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MAKT_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MARA_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MARA_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MARA_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "MVKE_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "MVKE_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "MVKE_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP_Loading_Master_Pipelines"
 				},
 				"annotations": []
 			},
