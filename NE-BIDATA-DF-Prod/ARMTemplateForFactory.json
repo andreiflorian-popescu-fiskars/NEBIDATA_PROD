@@ -1055,11 +1055,11 @@
 			"type": "string",
 			"defaultValue": "SAP-ECC"
 		},
-		"STG_ROGASKA_inbound_delete_folder_properties_typeProperties_fileName": {
+		"STG_ROGASKA_DL_inbound_delete_folder_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "*.TXT"
 		},
-		"STG_ROGASKA_inbound_delete_folder_properties_typeProperties_folderPath": {
+		"STG_ROGASKA_DL_inbound_delete_folder_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "Rogaska/inbound"
 		},
@@ -11927,54 +11927,9 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "FTP Pic test",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "FileSystemSource",
-								"recursive": false,
-								"maxConcurrentConnections": 2
-							},
-							"sink": {
-								"type": "AzureDataLakeStoreSink"
-							},
-							"enableStaging": false
-						},
-						"inputs": [
-							{
-								"referenceName": "Image_FTP",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "AzureDataLakeStoreFile1",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Get Metadata1",
+						"name": "Get list of Files",
 						"type": "GetMetadata",
-						"dependsOn": [
-							{
-								"activity": "FTP Pic test",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -11990,8 +11945,7 @@
 								"parameters": {}
 							},
 							"fieldList": [
-								"itemName",
-								"size"
+								"itemName"
 							],
 							"storeSettings": {
 								"type": "AzureDataLakeStoreReadSetting"
@@ -11999,6 +11953,101 @@
 							"formatSettings": {
 								"type": "DelimitedTextReadSetting"
 							}
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get list of Files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get list of Files').output.itemName",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "GetMetadata1",
+									"type": "GetMetadata",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataset": {
+											"referenceName": "test2",
+											"type": "DatasetReference",
+											"parameters": {}
+										},
+										"fieldList": [
+											"itemName",
+											"size"
+										],
+										"storeSettings": {
+											"type": "AzureDataLakeStoreReadSetting"
+										},
+										"formatSettings": {
+											"type": "DelimitedTextReadSetting"
+										}
+									}
+								},
+								{
+									"name": "SqlServerStoredProcedure1",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "GetMetadata1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[FTP_in]",
+										"storedProcedureParameters": {
+											"itemName": {
+												"value": {
+													"value": "@activity('GetMetadata1').output.itemName",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"size": {
+												"value": {
+													"value": "@activity('GetMetadata1').output.size",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
 						}
 					}
 				],
@@ -12008,9 +12057,9 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/Image_FTP')]",
-				"[concat(variables('factoryId'), '/datasets/AzureDataLakeStoreFile1')]",
-				"[concat(variables('factoryId'), '/datasets/metadata_pic_test')]"
+				"[concat(variables('factoryId'), '/datasets/metadata_pic_test')]",
+				"[concat(variables('factoryId'), '/datasets/test2')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -12190,8 +12239,7 @@
 												},
 												{
 													"source": {
-														"name": "Expitaion Date",
-														"type": "DateTime"
+														"name": "Expiration Date"
 													},
 													"sink": {
 														"name": "Expiration Date",
@@ -13694,14 +13742,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "DW_GMD_DimStorageLocation_sqldw_source",
+								"referenceName": "DW_GMD_DimStorageLocation_DW_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "DW_GMD_DimStorageLocation_reportingdb_target",
+								"referenceName": "DW_GMD_DimStorageLocation_DB",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -13758,8 +13806,8 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
-				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_sqldw_source')]",
-				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_reportingdb_target')]"
+				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_DW_out')]",
+				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_DB')]"
 			]
 		},
 		{
@@ -29379,14 +29427,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "DW_FactSupplyChainInventory_sqldw_source",
+								"referenceName": "DW_FactSupplyChainInventory_DW_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "DB_FactSupplyChainInventory_reportingdb_target",
+								"referenceName": "DB_FactSupplyChainInventory_DB",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -29443,8 +29491,8 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
-				"[concat(variables('factoryId'), '/datasets/DW_FactSupplyChainInventory_sqldw_source')]",
-				"[concat(variables('factoryId'), '/datasets/DB_FactSupplyChainInventory_reportingdb_target')]"
+				"[concat(variables('factoryId'), '/datasets/DW_FactSupplyChainInventory_DW_out')]",
+				"[concat(variables('factoryId'), '/datasets/DB_FactSupplyChainInventory_DB')]"
 			]
 		},
 		{
@@ -30135,14 +30183,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_GMD_HFMCurrencyRate_datalake_source",
+								"referenceName": "X_GMD_HFMCurrencyRate_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_GMD_HFMCurrencyRate_sqldw_target",
+								"referenceName": "STG_GMD_HFMCurrencyRate_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -30156,8 +30204,8 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
-				"[concat(variables('factoryId'), '/datasets/X_GMD_HFMCurrencyRate_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_GMD_HFMCurrencyRate_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/X_GMD_HFMCurrencyRate_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_GMD_HFMCurrencyRate_DW')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
 			]
 		},
@@ -37381,6 +37429,127 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/X_STG_HONGKONG_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from DL to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"preCopyScript": "truncate table [stg_supply_chain].[X_HONGKONG_Inventory_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Warehouse Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Warehouse Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Quantity In Stock",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Quantity In Stock",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "X_HONGKONG_Inventory_DL_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_HONGKONG_Inventory_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/X_HONGKONG_Inventory_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_HONGKONG_Inventory_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/X_STG_ROGASKA')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -37433,14 +37602,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_STOCKFI_ftp_source",
+								"referenceName": "X_ROGASKA_STOCKFI_FTP_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "X_ROGASKA_STOCKFI_datalake_target",
+								"referenceName": "X_ROGASKA_STOCKFI_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -37492,14 +37661,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_SLSORDFI_ftp_source",
+								"referenceName": "X_ROGASKA_SLSORDFI_FTP_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "X_ROGASKA_SLSORDFI_datalake_target",
+								"referenceName": "X_ROGASKA_SLSORDFI_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -37551,14 +37720,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_MASTERFI_ftp_source",
+								"referenceName": "X_ROGASKA_MASTERFI_FTP_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "X_ROGASKA_MASTERFI_datalake_target",
+								"referenceName": "X_ROGASKA_MASTERFI_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -37610,14 +37779,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_SALESFI_ftp_source",
+								"referenceName": "X_ROGASKA_SALESFI_FTP_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "X_ROGASKA_SALESFI_datalake_target",
+								"referenceName": "X_ROGASKA_SALESFI_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -37669,14 +37838,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_CUSTDSCFI_ftp_source",
+								"referenceName": "X_ROGASKA_CUSTDSCFI_FTP_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "X_ROGASKA_CUSTDSCFI_datalake_target",
+								"referenceName": "X_ROGASKA_CUSTDSCFI_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -37808,14 +37977,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_SALESFI_datalake_source",
+								"referenceName": "X_ROGASKA_SALESFI_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_SALESFI_sqldw_target",
+								"referenceName": "STG_ROGASKA_SALESFI_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38024,14 +38193,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_MASTERFI_datalake_source",
+								"referenceName": "X_ROGASKA_MASTERFI_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_MASTERFI_sqldw_target",
+								"referenceName": "STG_ROGASKA_MASTERFI_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38105,14 +38274,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_SLSORDFI_datalake_source",
+								"referenceName": "X_ROGASKA_SLSORDFI_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_SLSORDFI_sqldw_target",
+								"referenceName": "STG_ROGASKA_SLSORDFI_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38251,14 +38420,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_STOCKFI_datalake_source",
+								"referenceName": "X_ROGASKA_STOCKFI_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_STOCKFI_sqldw_target",
+								"referenceName": "STG_ROGASKA_STOCKFI_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38417,14 +38586,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "X_ROGASKA_CUSTDSCFI_datalake_source",
+								"referenceName": "X_ROGASKA_CUSTDSCFI_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_CUSTDSCFI_sqldw_target",
+								"referenceName": "STG_ROGASKA_CUSTDSCFI_DW",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38498,14 +38667,14 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "STG_ROGASKA_datalake_inbound_folder",
+								"referenceName": "STG_ROGASKA_DL_inbound_folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "STG_ROGASKA_datalake_inbound_backup_folder",
+								"referenceName": "STG_ROGASKA_DL_inbound_backup_folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -38533,7 +38702,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "STG_ROGASKA_inbound_delete_folder",
+								"referenceName": "STG_ROGASKA_DL_inbound_delete_folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							},
@@ -38547,30 +38716,30 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_ftp_source')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_datalake_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_ftp_source')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_datalake_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_ftp_source')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_datalake_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_ftp_source')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_datalake_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_ftp_source')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_datalake_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_SALESFI_sqldw_target')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_FTP_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_DL')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_FTP_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_DL')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_FTP_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_DL')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_FTP_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_DL')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_FTP_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_DL')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SALESFI_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_SALESFI_DW')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_MASTERFI_sqldw_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_SLSORDFI_sqldw_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_STOCKFI_sqldw_target')]",
-				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_datalake_source')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_CUSTDSCFI_sqldw_target')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_datalake_inbound_folder')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_datalake_inbound_backup_folder')]",
-				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_inbound_delete_folder')]"
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_MASTERFI_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_MASTERFI_DW')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_SLSORDFI_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_SLSORDFI_DW')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_STOCKFI_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_STOCKFI_DW')]",
+				"[concat(variables('factoryId'), '/datasets/X_ROGASKA_CUSTDSCFI_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_CUSTDSCFI_DW')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_DL_inbound_folder')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_DL_inbound_backup_folder')]",
+				"[concat(variables('factoryId'), '/datasets/STG_ROGASKA_DL_inbound_delete_folder')]"
 			]
 		},
 		{
@@ -39556,6 +39725,528 @@
 				"[concat(variables('factoryId'), '/datasets/SAPBW_OpenHub_FAIP_D21_datalake_source')]",
 				"[concat(variables('factoryId'), '/datasets/SAPBW_OpenHub_FAIP_D21_sqldw_import')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_STG_SHANGHAI_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from DL to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"preCopyScript": "truncate table [stg_supply_chain].[X_SHANGHAI_Inventory_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "Store",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Product ID number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "Prop_3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Prop_4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Prop_5",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Prop_6",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "Product amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "Today's stock",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "Today's stock/sum of stock",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 11
+										},
+										"sink": {
+											"name": "Today's stock cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 12
+										},
+										"sink": {
+											"name": "Today's stock cost/sum of stock cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 13
+										},
+										"sink": {
+											"name": "Stock in transit (outbound)",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 14
+										},
+										"sink": {
+											"name": "Stock in transit cost (outbound)",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 15
+										},
+										"sink": {
+											"name": "Stock in transit (inbound)",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 16
+										},
+										"sink": {
+											"name": "Stock in transit cost (inbound)",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 17
+										},
+										"sink": {
+											"name": "Prop_16",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 18
+										},
+										"sink": {
+											"name": "Stock amount17",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 19
+										},
+										"sink": {
+											"name": "Stock amount18",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 20
+										},
+										"sink": {
+											"name": "Stock amount19",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 21
+										},
+										"sink": {
+											"name": "Stock amount20",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 22
+										},
+										"sink": {
+											"name": "Stock amount21",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 23
+										},
+										"sink": {
+											"name": "Stock amount22",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "X_SHANGHAI_Inventory_DL_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_SHANGHAI_Inventory_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/X_SHANGHAI_Inventory_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_SHANGHAI_Inventory_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_STG_TAIWAN_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from DL to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSetting",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSetting"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"preCopyScript": "truncate table [stg_supply_chain].[X_TAIWAN_Inventory_import];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "SHOP GROUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SHOP GROUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STORE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STORE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ITEM CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ITEM CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DESCRIPTION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DESCRIPTION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NO OF ITEM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NO OF ITEM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT QTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT VS GRAND QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT VS GRAND QTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT QTY COST",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT QTY COST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT VS GRAND QTY COST",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT VS GRAND QTY COST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT TRANSFER OUT INTRANSIT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT TRANSFER OUT INTRANSIT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT TRANSFER OUT INTRANSIT COST",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT TRANSFER OUT INTRANSIT COST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT TRANSFER IN INTRANSIT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT TRANSFER IN INTRANSIT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENT TRANSFER IN INTRANSIT COST",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENT TRANSFER IN INTRANSIT COST",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "X_TAIWAN_Inventory_DL_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_TAIWAN_Inventory_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/X_TAIWAN_Inventory_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/X_TAIWAN_Inventory_DW')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
 			]
 		},
@@ -42155,7 +42846,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DB_FactSupplyChainInventory_reportingdb_target')]",
+			"name": "[concat(parameters('factoryName'), '/DB_FactSupplyChainInventory_DB')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -42273,7 +42964,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DW_FactSupplyChainInventory_sqldw_source')]",
+			"name": "[concat(parameters('factoryName'), '/DW_FactSupplyChainInventory_DW_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -42361,7 +43052,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_reportingdb_target')]",
+			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_DB')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -42423,7 +43114,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_sqldw_source')]",
+			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_DW_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76532,7 +77223,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_GMD_HFMCurrencyRate_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_GMD_HFMCurrencyRate_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76608,7 +77299,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_CUSTDSCFI_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_CUSTDSCFI_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76664,7 +77355,88 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_MASTERFI_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_DL_inbound_backup_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound_backup"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_DL_inbound_delete_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"fileName": "[parameters('STG_ROGASKA_DL_inbound_delete_folder_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('STG_ROGASKA_DL_inbound_delete_folder_properties_typeProperties_folderPath')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_DL_inbound_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_MASTERFI_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76740,7 +77512,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_SALESFI_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_SALESFI_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76796,7 +77568,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_SLSORDFI_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_SLSORDFI_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76860,7 +77632,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_STOCKFI_sqldw_target')]",
+			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_STOCKFI_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -76905,87 +77677,6 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_datalake_inbound_backup_folder')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "Rogaska/inbound_backup"
-					},
-					"columnDelimiter": "|",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_datalake_inbound_folder')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "Rogaska/inbound"
-					},
-					"columnDelimiter": "|",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/STG_ROGASKA_inbound_delete_folder')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"typeProperties": {
-					"fileName": "[parameters('STG_ROGASKA_inbound_delete_folder_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('STG_ROGASKA_inbound_delete_folder_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		},
 		{
@@ -79202,7 +79893,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_GMD_HFMCurrencyRate_datalake_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_GMD_HFMCurrencyRate_DL_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79286,7 +79977,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_datalake_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_HONGKONG_Inventory_DL_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79302,21 +79993,79 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "Rogaska/inbound"
+						"fileName": "hongkong_inventory_sample.csv",
+						"folderPath": "Hongkong/inbound"
 					},
-					"columnDelimiter": "|",
+					"columnDelimiter": ";",
 					"escapeChar": "\\",
-					"firstRowAsHeader": false,
+					"firstRowAsHeader": true,
 					"quoteChar": "\""
 				},
-				"schema": []
+				"schema": [
+					{
+						"name": "Warehouse Name",
+						"type": "String"
+					},
+					{
+						"name": "Code",
+						"type": "String"
+					},
+					{
+						"name": "Description",
+						"type": "String"
+					},
+					{
+						"name": "Quantity In Stock",
+						"type": "String"
+					}
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_datalake_target')]",
+			"name": "[concat(parameters('factoryName'), '/X_HONGKONG_Inventory_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Warehouse Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Quantity In Stock",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_supply_chain].[X_HONGKONG_Inventory_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79350,37 +80099,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_ftp_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "FtpServerLocation",
-						"fileName": "CUSTDSCFI.TXT",
-						"folderPath": "CIM/prod/inbound/Rogaska"
-					},
-					"columnDelimiter": "^",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_datalake_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_DL_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79410,7 +80129,37 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_datalake_target')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_CUSTDSCFI_FTP_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "CUSTDSCFI.TXT",
+						"folderPath": "CIM/prod/inbound/Rogaska"
+					},
+					"columnDelimiter": "^",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79444,37 +80193,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_ftp_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "FtpServerLocation",
-						"fileName": "MASTERFI.TXT",
-						"folderPath": "CIM/prod/inbound/Rogaska"
-					},
-					"columnDelimiter": "^",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_datalake_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_DL_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79504,7 +80223,37 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_datalake_target')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_MASTERFI_FTP_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "MASTERFI.TXT",
+						"folderPath": "CIM/prod/inbound/Rogaska"
+					},
+					"columnDelimiter": "^",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79538,7 +80287,37 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_ftp_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SALESFI_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79601,37 +80380,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_datalake_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "Rogaska/inbound"
-					},
-					"columnDelimiter": "|",
-					"escapeChar": "\\",
-					"firstRowAsHeader": false,
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_datalake_target')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79665,7 +80414,37 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_ftp_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_SLSORDFI_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79736,37 +80515,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_datalake_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "Rogaska/inbound"
-					},
-					"columnDelimiter": "|",
-					"escapeChar": "\\",
-					"firstRowAsHeader": false,
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_datalake_target')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79800,7 +80549,37 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_ftp_source')]",
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Rogaska/inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_ROGASKA_STOCKFI_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -79853,6 +80632,313 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_SHANGHAI_Inventory_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "shanghai_inventory_sample.csv",
+						"folderPath": "China/inbound"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_SHANGHAI_Inventory_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Store",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product ID number",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_4",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_5",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_6",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product amount",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Today's stock",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Today's stock/sum of stock",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Today's stock cost",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Today's stock cost/sum of stock cost",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock in transit (outbound)",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock in transit cost (outbound)",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock in transit (inbound)",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock in transit cost (inbound)",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_16",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount17",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount18",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount19",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount20",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount21",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Stock amount22",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_supply_chain].[X_SHANGHAI_Inventory_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_TAIWAN_Inventory_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "taiwan_inventory_sample.csv",
+						"folderPath": "Taiwan/inbound"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "SHOP GROUP",
+						"type": "String"
+					},
+					{
+						"name": "STORE",
+						"type": "String"
+					},
+					{
+						"name": "ITEM CODE",
+						"type": "String"
+					},
+					{
+						"name": "DESCRIPTION",
+						"type": "String"
+					},
+					{
+						"name": "NO OF ITEM",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT QTY",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT VS GRAND QTY",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT QTY COST",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT VS GRAND QTY COST",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT TRANSFER OUT INTRANSIT",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT TRANSFER OUT INTRANSIT COST",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT TRANSFER IN INTRANSIT",
+						"type": "String"
+					},
+					{
+						"name": "CURRENT TRANSFER IN INTRANSIT COST",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/X_TAIWAN_Inventory_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "SHOP GROUP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "STORE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ITEM CODE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DESCRIPTION",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NO OF ITEM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT QTY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT VS GRAND QTY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT QTY COST",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT VS GRAND QTY COST",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT TRANSFER OUT INTRANSIT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT TRANSFER OUT INTRANSIT COST",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT TRANSFER IN INTRANSIT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CURRENT TRANSFER IN INTRANSIT COST",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_supply_chain].[X_TAIWAN_Inventory_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -80082,11 +81168,11 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "*.jpg",
 						"folderPath": "CustomerDataShare/ProductCatalog/Inputs/FTP"
 					},
 					"columnDelimiter": ",",
 					"escapeChar": "\\",
+					"nullValue": "aaa",
 					"quoteChar": "\""
 				},
 				"schema": []
@@ -80181,6 +81267,45 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/test2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": {
+							"value": "@{Item().ItemName}",
+							"type": "Expression"
+						},
+						"folderPath": "CustomerDataShare/ProductCatalog/Inputs/FTP"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Prop_0",
+						"type": "String"
+					},
+					{
+						"name": "Prop_1",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		},
 		{
