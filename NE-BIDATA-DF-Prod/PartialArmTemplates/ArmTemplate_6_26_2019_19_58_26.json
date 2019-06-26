@@ -1,0 +1,1392 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory Name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimStorageLocation to REPORTINGPROD')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy virtual dimension table to reporting db.",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "GMD_DimStorageLocation_to_REPORTINGPROD",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimStorageLocation];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "StorageLocationKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "StorageLocationKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WarehouseCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationType",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationType",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationIdentifier",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationIdentifier",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationCountryCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationCountryCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DW_GMD_DimStorageLocation_DW_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DW_GMD_DimStorageLocation_DB",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "GMD_DimStorageLocation_to_REPORTINGPROD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_DW_out')]",
+				"[concat(variables('factoryId'), '/datasets/DW_GMD_DimStorageLocation_DB')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SC_Inventory_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "STG Currency",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_DimStorageLocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "STG_GMD_HFMCurrencyRate",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Currency",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG Currency",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GMD_HFMCurrencyRate",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy fact to REPORTINGPROD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SC_FactSupplyChainInventory",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Currency",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "STG AX",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SC_FactSupplyChainInventory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Copy fact to REPORTINGPROD",
+						"description": "FULL TABLE from DW to DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Copy DimStorageLocation to REPORTINGPROD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SC_FactSupplyChainInventory_full_table_to_REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_DimStorageLocation",
+						"description": "Update virtual dimension for storage locations.\nStorage Locations are populated from incoming data feed from Supply Chain data suppliers.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "X_STG_ROGASKA",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "X_STG_FISKARS_AX",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[gmd].[usp_DimStorageLocation]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy DimStorageLocation to REPORTINGPROD",
+						"description": "FULL TABLE from DW to DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "SC_FactSupplyChainInventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GMD_DimStorageLocation to REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "STG Cross",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DimStorageLocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_Cross]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG SAP_ECC",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG Cross",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_SAP_ECC]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG Rogaska",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG SAP_ECC",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_Rogaska]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "X_STG_ROGASKA",
+						"description": "Copy files from ftp server and import to stg-tables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "X_FISKARS_AX",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "X_STG_ROGASKA",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "STG JDE",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG Rogaska",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_JDE]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "X_FISKARS_AX",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "X_FISKARS_AX",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "X_STG_FISKARS_AX",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "X_FISKARS_AX",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "X_STG_FISKARS_AX",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "STG AX",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG JDE",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_SupplyChainInventory_AX]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GMD_DimStorageLocation to REPORTINGPROD')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TESTI')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Data1",
+						"type": "Copy",
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "TESTIAzureSqlDWTable1",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "TESTIAzureSqlTable3",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/TESTIAzureSqlDWTable1')]",
+				"[concat(variables('factoryId'), '/datasets/TESTIAzureSqlTable3')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "StorageLocationKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseCode",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "StoreKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Plant",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationType",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationName",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationCountryCode",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[gmd].[DimStorageLocation]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_DW_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "StorageLocationKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LegacySystemCode",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseCode",
+						"type": "varchar"
+					},
+					{
+						"name": "WarehouseKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "StoreKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Plant",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationType",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationIdentifier",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationName",
+						"type": "varchar"
+					},
+					{
+						"name": "StorageLocationCountryCode",
+						"type": "varchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[gmd].[DimStorageLocation]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TESTIAzureSqlDWTable1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "ROCANCEL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VBELN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "POSNR",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDAT",
+						"type": "date"
+					},
+					{
+						"name": "BUKRS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BZIRK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "FKART",
+						"type": "nvarchar"
+					},
+					{
+						"name": "FKDAT",
+						"type": "date"
+					},
+					{
+						"name": "FKTYP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HWAER",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KDGRP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNRG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KURRF",
+						"type": "decimal",
+						"precision": 9,
+						"scale": 5
+					},
+					{
+						"name": "KURST",
+						"type": "nvarchar"
+					},
+					{
+						"name": "STWAE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VBTYP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VKORG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VTWEG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WAERK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AKTNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AUBEL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AUPOS",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "BONBA",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BONUS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BRGEW",
+						"type": "decimal",
+						"precision": 15,
+						"scale": 3
+					},
+					{
+						"name": "BRTWR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BWAPPLNM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BWVORG",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "CHARG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EAN11",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ERDAT",
+						"type": "date"
+					},
+					{
+						"name": "FAREG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "FBUDA",
+						"type": "date"
+					},
+					{
+						"name": "FKIMG",
+						"type": "decimal",
+						"precision": 13,
+						"scale": 3
+					},
+					{
+						"name": "FKLMG",
+						"type": "decimal",
+						"precision": 13,
+						"scale": 3
+					},
+					{
+						"name": "GEWEI",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KNUMA_AG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KOKRS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KOSTL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KURSK",
+						"type": "decimal",
+						"precision": 9,
+						"scale": 5
+					},
+					{
+						"name": "KURSK_DAT",
+						"type": "date"
+					},
+					{
+						"name": "KVGR1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KVGR2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KVGR3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KVGR4",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KVGR5",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI4",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI5",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KZWI6",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LGORT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LMENG",
+						"type": "decimal",
+						"precision": 13,
+						"scale": 3
+					},
+					{
+						"name": "MATKL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MATWA",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MEINS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MVGR1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MVGR2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MVGR3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MVGR4",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MVGR5",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MWSBP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NETWR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NTGEW",
+						"type": "decimal",
+						"precision": 15,
+						"scale": 3
+					},
+					{
+						"name": "PKUNRE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PKUNWE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "POSAR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PRODH",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROVG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PRSDT",
+						"type": "date"
+					},
+					{
+						"name": "PSTYV",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PVRTNR",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SKFBP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SMENG",
+						"type": "decimal",
+						"precision": 13,
+						"scale": 3
+					},
+					{
+						"name": "SPARA",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SPART",
+						"type": "nvarchar"
+					},
+					{
+						"name": "STADAT",
+						"type": "date"
+					},
+					{
+						"name": "STCUR",
+						"type": "decimal",
+						"precision": 9,
+						"scale": 5
+					},
+					{
+						"name": "UMVKN",
+						"type": "decimal",
+						"precision": 5,
+						"scale": 0
+					},
+					{
+						"name": "UMVKZ",
+						"type": "decimal",
+						"precision": 5,
+						"scale": 0
+					},
+					{
+						"name": "VDATU",
+						"type": "date"
+					},
+					{
+						"name": "VGBEL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VGPOS",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VKBUR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VKGRP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VOLEH",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VOLUM",
+						"type": "decimal",
+						"precision": 15,
+						"scale": 3
+					},
+					{
+						"name": "VRKME",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VSTEL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WAVWR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PS_POSID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ANZFKPOS",
+						"type": "decimal",
+						"precision": 9,
+						"scale": 0
+					},
+					{
+						"name": "PERIV",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MCEX_APCAMPAIGN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VBELN_POSNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AUBEL_AUPOS",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[SAP_ECC].[2LIS_13_VDITM]"
+				}
+			}
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TESTIAzureSqlTable3')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "DateKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Date",
+						"type": "date"
+					},
+					{
+						"name": "Day",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Month",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Year",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "YearMonth",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[gmd].[DimCalendar]"
+				}
+			}
+		}
+	]
+}
