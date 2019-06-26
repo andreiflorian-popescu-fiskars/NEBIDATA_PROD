@@ -1,0 +1,352 @@
+{
+	"name": "pipeline1",
+	"properties": {
+		"activities": [
+			{
+				"name": "STG Currency",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_DimStorageLocation",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "STG_GMD_HFMCurrencyRate",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Currency",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "STG Currency",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "GMD_HFMCurrencyRate",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Copy fact to REPORTINGPROD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "SC_FactSupplyChainInventory",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Currency",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "STG JDE",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "SC_FactSupplyChainInventory",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Copy fact to REPORTINGPROD",
+				"description": "FULL TABLE from DW to DB",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Copy DimStorageLocation to REPORTINGPROD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "SC_FactSupplyChainInventory_full_table_to_REPORTINGPROD",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "usp_DimStorageLocation",
+				"description": "Update virtual dimension for storage locations.\nStorage Locations are populated from incoming data feed from Supply Chain data suppliers.",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[gmd].[usp_DimStorageLocation]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Copy DimStorageLocation to REPORTINGPROD",
+				"description": "FULL TABLE from DW to DB",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "SC_FactSupplyChainInventory",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "GMD_DimStorageLocation to REPORTINGPROD",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "STG Cross",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_DimStorageLocation",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[stg_supply_chain].[usp_SupplyChainInventory_Cross]"
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "STG SAP_ECC",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "STG Cross",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[stg_supply_chain].[usp_SupplyChainInventory_SAP_ECC]"
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "STG Rogaska",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "STG SAP_ECC",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[stg_supply_chain].[usp_SupplyChainInventory_Rogaska]"
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "STG JDE",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "STG Rogaska",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"typeProperties": {
+					"storedProcedureName": "[stg_supply_chain].[usp_SupplyChainInventory_JDE]"
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "Supply Chain"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
