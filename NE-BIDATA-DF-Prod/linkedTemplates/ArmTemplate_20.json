@@ -7,29 +7,9 @@
 			"metadata": "Data Factory Name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
 		},
-		"SapOpenHub1_password": {
-			"type": "secureString",
-			"metadata": "Secure string for 'password' of 'SapOpenHub1'"
-		},
 		"test_password": {
 			"type": "secureString",
 			"metadata": "Secure string for 'password' of 'test'"
-		},
-		"SapOpenHub1_properties_typeProperties_server": {
-			"type": "string",
-			"defaultValue": "helfbp01.fiskars.com"
-		},
-		"SapOpenHub1_properties_typeProperties_systemNumber": {
-			"type": "string",
-			"defaultValue": "00"
-		},
-		"SapOpenHub1_properties_typeProperties_clientId": {
-			"type": "string",
-			"defaultValue": "200"
-		},
-		"SapOpenHub1_properties_typeProperties_userName": {
-			"type": "string",
-			"defaultValue": "bwazure"
 		},
 		"test_properties_typeProperties_userName": {
 			"type": "string",
@@ -40,32 +20,6 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
-		{
-			"name": "[concat(parameters('factoryName'), '/SapOpenHub1')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "SAP Open Hub Production",
-				"annotations": [],
-				"type": "SapOpenHub",
-				"typeProperties": {
-					"server": "[parameters('SapOpenHub1_properties_typeProperties_server')]",
-					"systemNumber": "[parameters('SapOpenHub1_properties_typeProperties_systemNumber')]",
-					"clientId": "[parameters('SapOpenHub1_properties_typeProperties_clientId')]",
-					"language": "",
-					"userName": "[parameters('SapOpenHub1_properties_typeProperties_userName')]",
-					"password": {
-						"type": "SecureString",
-						"value": "[parameters('SapOpenHub1_password')]"
-					}
-				},
-				"connectVia": {
-					"referenceName": "SelfHostedIR-Capgemini",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": []
-		},
 		{
 			"name": "[concat(parameters('factoryName'), '/test')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
@@ -10753,6 +10707,132 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_KNA1]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MD_Customer"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/KNMT_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "KNMT_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/KNMT.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[KNMT]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": false,
+								"writeBatchSize": 10000,
+								"preCopyScript": "Truncate table [stg_SAP_ECC].[KNMT]"
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"ANTLF": "ANTLF",
+									"CHSPL": "CHSPL",
+									"ERDAT": "ERDAT",
+									"ERNAM": "ERNAM",
+									"J_1BTXSDC": "J_1BTXSDC",
+									"KDMAT": "KDMAT",
+									"KUNNR": "KUNNR",
+									"KZTLF": "KZTLF",
+									"LPRIO": "LPRIO",
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"MEGRU": "MEGRU",
+									"MEINS": "MEINS",
+									"MINLF": "MINLF",
+									"POSTX": "POSTX",
+									"RDPRF": "RDPRF",
+									"SORTL": "SORTL",
+									"UEBTK": "UEBTK",
+									"UEBTO": "UEBTO",
+									"UNTTO": "UNTTO",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"VWPOS": "VWPOS",
+									"WERKS": "WERKS"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "KNMT_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_KNMT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "KNMT_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNMT_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_KNMT]"
 						},
 						"linkedServiceName": {
 							"referenceName": "BIDATA_PROD_SQL_DW",
