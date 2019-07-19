@@ -11,6 +11,10 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'password' of 'CustomerDatashareFTP_for_Images'"
 		},
+		"ReportingDB_TeroTest_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ReportingDB_TeroTest'"
+		},
 		"SQLDWDEV_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'SQLDWDEV'"
@@ -24,6 +28,123 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/DataFlowTest')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MaskingTest",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "MaskingTest",
+								"type": "DataFlowReference",
+								"parameters": {},
+								"datasetParameters": {
+									"testdata": {},
+									"maskedtarget": {}
+								}
+							},
+							"staging": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "DataFlowTest"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/dataflows/MaskingTest')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PipelineTransform')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "Select test, [test] as maskeddata\nfrom [adf_process].[test_data]"
+							},
+							"sink": {
+								"type": "AzureSqlSink"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "test",
+											"type": "String"
+										},
+										"sink": {
+											"name": "original",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "maskeddata",
+											"type": "String"
+										},
+										"sink": {
+											"name": "masked",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "test_data_for_pipeline_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "test_Data_masket_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/test_data_for_pipeline_source')]",
+				"[concat(variables('factoryId'), '/datasets/test_Data_masket_target')]"
+			]
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/Sandbox_test_20190515')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
@@ -51,6 +172,94 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/test_Data_masket_target')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ReportingDB_TeroTest",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataFlowTest"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "original",
+						"type": "varchar"
+					},
+					{
+						"name": "masked",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[adf_process].[test_data_masked]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ReportingDB_TeroTest')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/test_data_for_pipeline_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ReportingDB_TeroTest",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataFlowTest"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "test",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[adf_process].[test_data]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ReportingDB_TeroTest')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/test_data_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ReportingDB_TeroTest",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataFlowTest"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "test",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[adf_process].[test_data]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ReportingDB_TeroTest')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerDatashareFTP_for_Images')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -73,6 +282,19 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/ReportingDB_TeroTest')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"connectionString": "[parameters('ReportingDB_TeroTest_connectionString')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SQLDWDEV')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -84,6 +306,43 @@
 				}
 			},
 			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MaskingTest')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"folder": {
+					"name": "DataFlowTest"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "test_data_source",
+								"type": "DatasetReference"
+							},
+							"name": "testdata",
+							"typeProperties": {}
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "test_Data_masket_target",
+								"type": "DatasetReference"
+							},
+							"name": "maskedtarget"
+						}
+					],
+					"script": "\n\nsource(output(\n\t\ttest as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tisolationLevel: 'READ_UNCOMMITTED',\n\tformat: 'table') ~> testdata\ntestdata derive(masked = md5(test)) ~> Md5hash\nMd5hash sink(input(\n\t\toriginal as string,\n\t\tmasked as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tformat: 'table',\n\tdeletable:false,\n\tinsertable:true,\n\tupdateable:false,\n\tupsertable:false,\n\tmapColumn(\n\t\toriginal = test,\n\t\tmasked\n\t)) ~> maskedtarget"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/test_data_source')]",
+				"[concat(variables('factoryId'), '/datasets/test_Data_masket_target')]"
+			]
 		}
 	]
 }
