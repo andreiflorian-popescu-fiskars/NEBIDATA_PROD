@@ -45,6 +45,144 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/retsoh history')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server and update tables in Azure SQL DW",
+				"activities": [
+					{
+						"name": "Copy_retsohwf_to_sqldw",
+						"description": "",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.retsohwf_import_v2;",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"ProductCode": "ProductCode",
+									"ProductDescription": "ProductDescription",
+									"LocationCode": "LocationCode",
+									"LocationType": "LocationType",
+									"LocationBranch": "LocationBranch",
+									"LocationDescription": "LocationDescription",
+									"Date": "Date",
+									"StockOnHand": "StockOnHand",
+									"StockOnHand_Multiplied_By_CurrentCost": "StockOnHand_Multiplied_By_CurrentCost",
+									"ProductGroup": "ProductGroup",
+									"ProductPattern": "ProductPattern",
+									"ExternalLocation": "ExternalLocation",
+									"BarCode": "BarCode",
+									"Department": "Department",
+									"filler1": "filler1",
+									"filler2": "filler2",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Retsoh_history_datalake",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Retsoh_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "retsohwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_retsohwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[retsohwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPIP_M02_sapbw_forecast_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "SAP_BW_IR_Capgemini",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - Demand Forecast"
+				},
+				"annotations": [],
+				"type": "RelationalTable",
+				"typeProperties": {}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/BPIP_M02_sapbw_sales_org_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -3290,134 +3428,6 @@
 				],
 				"typeProperties": {
 					"tableName": "[[CIM].[Item_Master_F4101_VW]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MDIP_C01')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "SAP_BW_IR_Capgemini",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "SAP BW - MDIP C01"
-				},
-				"annotations": [],
-				"type": "RelationalTable",
-				"structure": [
-					{
-						"name": "[[0MATERIAL].[LEVEL01].[20MATERIAL]"
-					},
-					{
-						"name": "[[0MATERIAL].[LEVEL01].[10MATERIAL]"
-					},
-					{
-						"name": "[[0MATERIAL].[LEVEL01].[1ZSUB_BRND]"
-					},
-					{
-						"name": "[[0MATERIAL].[LEVEL01].[2ZZKDMAT]"
-					},
-					{
-						"name": "[[0MATERIAL].[LEVEL01].[20EANUPC]"
-					},
-					{
-						"name": "[[Measures].[0TCTCOUNT]"
-					}
-				],
-				"typeProperties": {}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MDS_GlobalAccount_Leaf')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "CIM_MasterDataServices",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "MDS CIM"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"structure": [
-					{
-						"name": "ID",
-						"type": "Int32"
-					},
-					{
-						"name": "MUID",
-						"type": "Guid"
-					},
-					{
-						"name": "VersionName",
-						"type": "String"
-					},
-					{
-						"name": "VersionNumber",
-						"type": "Int32"
-					},
-					{
-						"name": "Version_ID",
-						"type": "Int32"
-					},
-					{
-						"name": "VersionFlag",
-						"type": "String"
-					},
-					{
-						"name": "Name",
-						"type": "String"
-					},
-					{
-						"name": "Code",
-						"type": "String"
-					},
-					{
-						"name": "ChangeTrackingMask",
-						"type": "Int32"
-					},
-					{
-						"name": "Sort Key",
-						"type": "Decimal"
-					},
-					{
-						"name": "EnterDateTime",
-						"type": "DateTime"
-					},
-					{
-						"name": "EnterUserName",
-						"type": "String"
-					},
-					{
-						"name": "EnterVersionNumber",
-						"type": "Int32"
-					},
-					{
-						"name": "LastChgDateTime",
-						"type": "DateTime"
-					},
-					{
-						"name": "LastChgUserName",
-						"type": "String"
-					},
-					{
-						"name": "LastChgVersionNumber",
-						"type": "Int32"
-					},
-					{
-						"name": "ValidationStatus",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[mdm].[v_CIM_GlobalAccount_Leafs]"
 				}
 			},
 			"dependsOn": []
