@@ -6,6 +6,7 @@
 			{
 				"name": "usp_StartAudit",
 				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -13,6 +14,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"storedProcedureName": "[dbo].[usp_StartAudit]",
 					"storedProcedureParameters": {
@@ -53,7 +55,50 @@
 				}
 			},
 			{
-				"name": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "from DL to DB",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "from DW to DL",
 				"type": "Copy",
 				"dependsOn": [
 					{
@@ -70,15 +115,72 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"source": {
 						"type": "SqlDWSource",
 						"sqlReaderQuery": "SELECT [LocalProductKEY]\n      ,[GlobalProductKEY]\n      ,[DateKEY]\n      ,[StorageLocationKEY]\n      ,[Quantity]\n      ,[Quantity_UoM]\n      ,[Value_LCUR]\n      ,[Currency_LCUR]\n      ,[Value_RCUR]\n      ,[Currency_RCUR]\n      ,[SourceSystemCode]\n\t  ,[SourceSystemName]\nFROM\n\t[supply_chain].[FactSupplyChainInventory]"
 					},
 					"sink": {
+						"type": "DelimitedTextSink",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreWriteSettings"
+						},
+						"formatSettings": {
+							"type": "DelimitedTextWriteSettings",
+							"quoteAllText": true,
+							"fileExtension": ".txt"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "DW_FactSupplyChainInventory_DW_out",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DW_FactSupplyChainInventory_DL",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "from DL to DB",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "from DW to DL",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
 						"type": "AzureSqlSink",
-						"writeBatchSize": 10000,
-						"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory];\n"
+						"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory];"
 					},
 					"enableStaging": false,
 					"translator": {
@@ -87,7 +189,7 @@
 							{
 								"source": {
 									"name": "LocalProductKEY",
-									"type": "Int32"
+									"type": "String"
 								},
 								"sink": {
 									"name": "LocalProductKEY",
@@ -97,7 +199,7 @@
 							{
 								"source": {
 									"name": "GlobalProductKEY",
-									"type": "Int32"
+									"type": "String"
 								},
 								"sink": {
 									"name": "GlobalProductKEY",
@@ -107,7 +209,7 @@
 							{
 								"source": {
 									"name": "DateKEY",
-									"type": "Int32"
+									"type": "String"
 								},
 								"sink": {
 									"name": "DateKEY",
@@ -117,7 +219,7 @@
 							{
 								"source": {
 									"name": "StorageLocationKEY",
-									"type": "Int32"
+									"type": "String"
 								},
 								"sink": {
 									"name": "StorageLocationKEY",
@@ -127,7 +229,7 @@
 							{
 								"source": {
 									"name": "Quantity",
-									"type": "Decimal"
+									"type": "String"
 								},
 								"sink": {
 									"name": "Quantity",
@@ -147,7 +249,7 @@
 							{
 								"source": {
 									"name": "Value_LCUR",
-									"type": "Decimal"
+									"type": "String"
 								},
 								"sink": {
 									"name": "Value_LCUR",
@@ -167,7 +269,7 @@
 							{
 								"source": {
 									"name": "Value_RCUR",
-									"type": "Decimal"
+									"type": "String"
 								},
 								"sink": {
 									"name": "Value_RCUR",
@@ -209,7 +311,7 @@
 				},
 				"inputs": [
 					{
-						"referenceName": "DW_FactSupplyChainInventory_DW_out",
+						"referenceName": "DW_FactSupplyChainInventory_DL_out",
 						"type": "DatasetReference"
 					}
 				],
@@ -219,53 +321,12 @@
 						"type": "DatasetReference"
 					}
 				]
-			},
-			{
-				"name": "usp_EndAudit",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_EndAudit]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunId",
-								"type": "Expression"
-							},
-							"type": "String"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				}
 			}
 		],
 		"folder": {
 			"name": "Supply Chain"
-		}
+		},
+		"annotations": []
 	},
 	"type": "Microsoft.DataFactory/factories/pipelines"
 }
