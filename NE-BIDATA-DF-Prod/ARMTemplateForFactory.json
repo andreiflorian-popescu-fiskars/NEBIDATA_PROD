@@ -35151,7 +35151,50 @@
 						}
 					},
 					{
-						"name": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "from DW to DL",
 						"type": "Copy",
 						"dependsOn": [
 							{
@@ -35175,9 +35218,67 @@
 								"sqlReaderQuery": "SELECT [LocalProductKEY]\n      ,[GlobalProductKEY]\n      ,[DateKEY]\n      ,[StorageLocationKEY]\n      ,[Quantity]\n      ,[Quantity_UoM]\n      ,[Value_LCUR]\n      ,[Currency_LCUR]\n      ,[Value_RCUR]\n      ,[Currency_RCUR]\n      ,[SourceSystemCode]\n\t  ,[SourceSystemName]\nFROM\n\t[supply_chain].[FactSupplyChainInventory]"
 							},
 							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "DW_FactSupplyChainInventory_DW_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DW_FactSupplyChainInventory_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "from DL to DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "from DW to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
 								"type": "AzureSqlSink",
-								"writeBatchSize": 10000,
-								"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory];\n"
+								"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory];"
 							},
 							"enableStaging": false,
 							"translator": {
@@ -35186,7 +35287,7 @@
 									{
 										"source": {
 											"name": "LocalProductKEY",
-											"type": "Int32"
+											"type": "String"
 										},
 										"sink": {
 											"name": "LocalProductKEY",
@@ -35196,7 +35297,7 @@
 									{
 										"source": {
 											"name": "GlobalProductKEY",
-											"type": "Int32"
+											"type": "String"
 										},
 										"sink": {
 											"name": "GlobalProductKEY",
@@ -35206,7 +35307,7 @@
 									{
 										"source": {
 											"name": "DateKEY",
-											"type": "Int32"
+											"type": "String"
 										},
 										"sink": {
 											"name": "DateKEY",
@@ -35216,7 +35317,7 @@
 									{
 										"source": {
 											"name": "StorageLocationKEY",
-											"type": "Int32"
+											"type": "String"
 										},
 										"sink": {
 											"name": "StorageLocationKEY",
@@ -35226,7 +35327,7 @@
 									{
 										"source": {
 											"name": "Quantity",
-											"type": "Decimal"
+											"type": "String"
 										},
 										"sink": {
 											"name": "Quantity",
@@ -35246,7 +35347,7 @@
 									{
 										"source": {
 											"name": "Value_LCUR",
-											"type": "Decimal"
+											"type": "String"
 										},
 										"sink": {
 											"name": "Value_LCUR",
@@ -35266,7 +35367,7 @@
 									{
 										"source": {
 											"name": "Value_RCUR",
-											"type": "Decimal"
+											"type": "String"
 										},
 										"sink": {
 											"name": "Value_RCUR",
@@ -35308,7 +35409,7 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "DW_FactSupplyChainInventory_DW_out",
+								"referenceName": "DW_FactSupplyChainInventory_DL_out",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -35320,49 +35421,6 @@
 								"parameters": {}
 							}
 						]
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "SC_FactSupplyChainInventory_to_REPORTINGPROD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
 					}
 				],
 				"folder": {
@@ -35373,6 +35431,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
 				"[concat(variables('factoryId'), '/datasets/DW_FactSupplyChainInventory_DW_out')]",
+				"[concat(variables('factoryId'), '/datasets/DW_FactSupplyChainInventory_DL')]",
+				"[concat(variables('factoryId'), '/datasets/DW_FactSupplyChainInventory_DL_out')]",
 				"[concat(variables('factoryId'), '/datasets/DB_FactSupplyChainInventory_DB')]"
 			]
 		},
@@ -52227,6 +52287,117 @@
 					},
 					"folderPath": "[parameters('DL_to_stg_CustomerDataShare_Json_properties_typeProperties_folderPath')]"
 				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DW_FactSupplyChainInventory_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "FactSupplyChainInventory.csv",
+						"folderPath": "Supply Chain/Inventory/outbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DW_FactSupplyChainInventory_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "FactSupplyChainInventory.csv",
+						"folderPath": "Supply Chain/Inventory/outbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "LocalProductKEY",
+						"type": "String"
+					},
+					{
+						"name": "GlobalProductKEY",
+						"type": "String"
+					},
+					{
+						"name": "DateKEY",
+						"type": "String"
+					},
+					{
+						"name": "StorageLocationKEY",
+						"type": "String"
+					},
+					{
+						"name": "Quantity",
+						"type": "String"
+					},
+					{
+						"name": "Quantity_UoM",
+						"type": "String"
+					},
+					{
+						"name": "Value_LCUR",
+						"type": "String"
+					},
+					{
+						"name": "Currency_LCUR",
+						"type": "String"
+					},
+					{
+						"name": "Value_RCUR",
+						"type": "String"
+					},
+					{
+						"name": "Currency_RCUR",
+						"type": "String"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "String"
+					},
+					{
+						"name": "SourceSystemName",
+						"type": "String"
+					}
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
