@@ -5,6 +5,14 @@
 			{
 				"name": "KNA1_DL_to_stg",
 				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "KNA1_SAP_to_DL",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -29,14 +37,9 @@
 					},
 					"sink": {
 						"type": "SqlDWSink",
-						"allowPolyBase": true,
+						"allowPolyBase": false,
 						"writeBatchSize": 10000,
-						"preCopyScript": "Truncate table [stg_ECC].[KNA1]",
-						"polyBaseSettings": {
-							"rejectValue": 0,
-							"rejectType": "value",
-							"useTypeDefault": true
-						}
+						"preCopyScript": "Truncate table [stg_ECC].[KNA1]"
 					},
 					"enableStaging": true,
 					"stagingSettings": {
@@ -46,6 +49,13 @@
 						}
 					},
 					"enableSkipIncompatibleRow": true,
+					"redirectIncompatibleRowSettings": {
+						"linkedServiceName": {
+							"referenceName": "DataLakeStorage",
+							"type": "LinkedServiceReference"
+						},
+						"path": "SAP-ECC/SAP_ECC_error_rows"
+					},
 					"translator": {
 						"type": "TabularTranslator",
 						"columnMappings": {
@@ -233,7 +243,7 @@
 				]
 			},
 			{
-				"name": "KNA1_stg_to_DW",
+				"name": "KNA1_stg_to_DB",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
@@ -250,6 +260,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"storedProcedureName": "[stg_ECC].[stg_DW_KNA1]"
 				},
@@ -257,11 +268,57 @@
 					"referenceName": "AzureSqlDW",
 					"type": "LinkedServiceReference"
 				}
+			},
+			{
+				"name": "KNA1_DW_to_DB",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "KNA1_stg_to_DB",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "KNA1_DW_to_DB",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "KNA1_SAP_to_DL",
+				"type": "ExecuteSSISPackage",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"packageLocation": {
+						"packagePath": "Development/SAP ECC Aecorsoft/KNA1.dtsx",
+						"type": "SSISDB"
+					},
+					"environmentPath": null,
+					"connectVia": {
+						"referenceName": "SSIS-IR",
+						"type": "IntegrationRuntimeReference"
+					},
+					"loggingLevel": "Basic"
+				}
 			}
 		],
 		"folder": {
 			"name": "MD_Customer"
-		}
+		},
+		"annotations": []
 	},
 	"type": "Microsoft.DataFactory/factories/pipelines"
 }
