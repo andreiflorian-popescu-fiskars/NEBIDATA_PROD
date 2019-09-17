@@ -24715,6 +24715,159 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/MDS_DimProduct')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_DimProduct",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gmd].[usp_DimProduct]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "gmd.DimProduct",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DimProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/MDS_DimStore')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -25163,12 +25316,6 @@
 								]
 							},
 							{
-								"activity": "MDS_DimGlobalProduct",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
 								"activity": "MDS_DimGlobalCustomer",
 								"dependencyConditions": [
 									"Succeeded"
@@ -25182,6 +25329,12 @@
 							},
 							{
 								"activity": "MDS_GlobalSubBrand",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_DimProduct",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -25560,6 +25713,27 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "MDS_DimProduct",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_DimGlobalProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_DimProduct",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"folder": {
@@ -25587,7 +25761,8 @@
 				"[concat(variables('factoryId'), '/pipelines/MDS_DimMapFiskarsERPHFMEntity')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_GlobalBrand')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_GlobalSubBrand')]",
-				"[concat(variables('factoryId'), '/pipelines/MDS_DimGlobalCustomerChannelHierarchyLevel')]"
+				"[concat(variables('factoryId'), '/pipelines/MDS_DimGlobalCustomerChannelHierarchyLevel')]",
+				"[concat(variables('factoryId'), '/pipelines/MDS_DimProduct')]"
 			]
 		},
 		{
@@ -29861,19 +30036,19 @@
 								]
 							},
 							{
+								"activity": "MDS_GlobalSubBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
 								"activity": "MDS_GlobalProduct",
 								"dependencyConditions": [
 									"Succeeded"
 								]
 							},
 							{
-								"activity": "MDS_GlobalCustomer_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "MDS_GlobalSubBrand_Leaf",
+								"activity": "MDS_CIM_GlobalProductHierarchyLevels",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -33875,6 +34050,287 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "MDS_CIM_GlobalProductHierarchyLevels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_GlobalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"preCopyScript": "truncate table [stg_gmd].[MDS_GlobalProductHierarchyLevels];",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Hierarchy",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Hierarchy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ROOT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ROOT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Level1_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level1_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Level1_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level1_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Level1_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level1_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Level2_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level2_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Level2_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level2_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Level2_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Level2_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Level 3_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product Level 3_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Level 3_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product Level 3_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Level 3_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product Level 3_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global Product_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Local Product_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD Local Product_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Local Product_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD Local Product_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Local Product_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD Local Product_Name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels_DL_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"folder": {
@@ -33920,6 +34376,8 @@
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalSubBrand_Leafs_DW')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalCustomerChannelHierarchyLevels_DL_out')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalCustomerChannelHierarchyLevels_DW')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalProductHierarchyLevels_DL_out')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalProductHierarchyLevels_DW')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
 			]
 		},
@@ -34145,7 +34603,7 @@
 								]
 							},
 							{
-								"activity": "MDS_CIM_GlobalSubBrand_Leaf",
+								"activity": "MDS_CIM_GlobalProductHierarchyLevels",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -34896,6 +35354,57 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "MDS_CIM_GlobalProductHierarchyLevels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_GlobalSubBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"folder": {
@@ -34940,7 +35449,9 @@
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalSubBrand_Leafs')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalSubBrand_Leafs_DL')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalCustomerChannelHierarchyLevels')]",
-				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalCustomerChannelHierarchyLevels_DL')]"
+				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalCustomerChannelHierarchyLevels_DL')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalProductHierarchyLevels')]",
+				"[concat(variables('factoryId'), '/datasets/MDS_CIM_GlobalProductHierarchyLevels_DL')]"
 			]
 		},
 		{
@@ -73353,6 +73864,386 @@
 				"typeProperties": {
 					"schema": "stg_gmd",
 					"table": "MDS_GlobalCustomerChannelHierarchyLevels"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_CIM_GlobalProductHierarchyLevels')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Includes all 3 hiearchy levels.",
+				"linkedServiceName": {
+					"referenceName": "CIM_MasterDataServices",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ROOT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level1_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Level1_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level1_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Level2_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product Level 3_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Global Product Level 3_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product Level 3_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Global Product_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD Local Product_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PROD Local Product_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD Local Product_Name",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "mdm",
+					"table": "v_CIM_GlobalProductHierarchy_Levels"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/CIM_MasterDataServices')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_CIM_GlobalProductHierarchyLevels_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_CIM_GlobalProductHierarchyLevels.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_CIM_GlobalProductHierarchyLevels_DL_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "MDS_CIM_GlobalProductHierarchyLevels.csv",
+						"folderPath": "GlobalMasterData/CIM-MDS"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "VersionName",
+						"type": "String"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "String"
+					},
+					{
+						"name": "Version_ID",
+						"type": "String"
+					},
+					{
+						"name": "VersionFlag",
+						"type": "String"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "String"
+					},
+					{
+						"name": "ROOT",
+						"type": "String"
+					},
+					{
+						"name": "Level1_ID",
+						"type": "String"
+					},
+					{
+						"name": "Level1_Code",
+						"type": "String"
+					},
+					{
+						"name": "Level1_Name",
+						"type": "String"
+					},
+					{
+						"name": "Level2_ID",
+						"type": "String"
+					},
+					{
+						"name": "Level2_Code",
+						"type": "String"
+					},
+					{
+						"name": "Level2_Name",
+						"type": "String"
+					},
+					{
+						"name": "Global Product Level 3_ID",
+						"type": "String"
+					},
+					{
+						"name": "Global Product Level 3_Code",
+						"type": "String"
+					},
+					{
+						"name": "Global Product Level 3_Name",
+						"type": "String"
+					},
+					{
+						"name": "Global Product_ID",
+						"type": "String"
+					},
+					{
+						"name": "Global Product_Code",
+						"type": "String"
+					},
+					{
+						"name": "Global Product_Name",
+						"type": "String"
+					},
+					{
+						"name": "PROD Local Product_ID",
+						"type": "String"
+					},
+					{
+						"name": "PROD Local Product_Code",
+						"type": "String"
+					},
+					{
+						"name": "PROD Local Product_Name",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_CIM_GlobalProductHierarchyLevels_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Hierarchy",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ROOT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level1_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Level1_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level1_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Level2_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product Level 3_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Global Product Level 3_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product Level 3_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Global Product_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Global Product_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD Local Product_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PROD Local Product_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD Local Product_Name",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_gmd",
+					"table": "MDS_GlobalProductHierarchyLevels"
 				}
 			},
 			"dependsOn": [
