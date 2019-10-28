@@ -6,28 +6,163 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
-		},
-		"Answer_datalake_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "*answer.csv"
-		},
-		"Answer_datalake_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "@{pipeline().parameters.folderpath}"
-		},
-		"Answers_blob_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "*answers.csv"
-		},
-		"Answers_blob_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "@{pipeline().parameters.folderpath}"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/SC_FactSupplyChainInventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "supply_chain.FactSupplyChainInventory",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "up_FactSupplyChainInventory",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_FactSupplyChainInventory]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "up_FactSupplyChainInventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/STG_SC_SupplyChainInventory_Cross')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -442,6 +577,236 @@
 				"typeProperties": {
 					"schema": "stg_bpm",
 					"table": "0A_HFM_ACT_FACTS"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/0E_HFM_EST_BUD_FACTS_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SHIP_TO_CustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SOLD_TO_CustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Local Product Code",
+						"type": "varchar"
+					},
+					{
+						"name": "ProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "UnitOfMeasure",
+						"type": "varchar"
+					},
+					{
+						"name": "Currency",
+						"type": "varchar"
+					},
+					{
+						"name": "DateKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "NetSales in Entity Currency",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GrossSales in Entity Currency",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Quantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Inv. NetSales in Entity Currency",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "StandardCosts in Entity CUR",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "NetSales HFM in Entity Currency",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 4
+					},
+					{
+						"name": "NetSales Adjustments HFM in Entity Currency",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 4
+					},
+					{
+						"name": "Scenario",
+						"type": "varchar"
+					},
+					{
+						"name": "Version",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "Partition_Switch",
+					"table": "Fact_HFM_Bud_Est_Frc"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/0E_HFM_EST_BUD_FACTS_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "HFM estimate and budget data ",
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "0E_HFM_EST_BUD_FACTS.csv",
+						"folderPath": "BusinessPerformance/Sourcefiles/BICC/Reconciliations"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "System",
+						"type": "String"
+					},
+					{
+						"name": "Scenario",
+						"type": "String"
+					},
+					{
+						"name": "Version",
+						"type": "String"
+					},
+					{
+						"name": "Period",
+						"type": "String"
+					},
+					{
+						"name": "HFM Entity Code",
+						"type": "String"
+					},
+					{
+						"name": "Global Product Code",
+						"type": "String"
+					},
+					{
+						"name": "Currency",
+						"type": "String"
+					},
+					{
+						"name": "NET SALES EXT",
+						"type": "String"
+					},
+					{
+						"name": "NET SALES ADJ",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/0E_HFM_EST_BUD_FACTS_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "System",
+						"type": "varchar"
+					},
+					{
+						"name": "Scenario",
+						"type": "varchar"
+					},
+					{
+						"name": "Version",
+						"type": "varchar"
+					},
+					{
+						"name": "Period",
+						"type": "varchar"
+					},
+					{
+						"name": "HFMEntityCode",
+						"type": "varchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "varchar"
+					},
+					{
+						"name": "Currency",
+						"type": "varchar"
+					},
+					{
+						"name": "NetSalesEXT",
+						"type": "varchar"
+					},
+					{
+						"name": "NetSalesADJ",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_bpm",
+					"table": "0E_HFM_EST_BUD_FACTS"
 				}
 			},
 			"dependsOn": []
@@ -4001,540 +4366,6 @@
 				"typeProperties": {
 					"schema": "SAP_ECC",
 					"table": "ADRC"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/ADRC_stg')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "SAP ECC/MD_Masterdata_General"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"schema": [
-					{
-						"name": "CLIENT",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ADDRNUMBER",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DATE_FROM",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NATION",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DATE_TO",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TITLE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME4",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME_TEXT",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NAME_CO",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITY1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITY2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITY_CODE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITYP_CODE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "HOME_CITY",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITYH_CODE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CHCKSTATUS",
-						"type": "nvarchar"
-					},
-					{
-						"name": "REGIOGROUP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "POST_CODE1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "POST_CODE2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "POST_CODE3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PCODE1_EXT",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PCODE2_EXT",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PCODE3_EXT",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DONT_USE_P",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX_NUM",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX_LOC",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CITY_CODE2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX_REG",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX_CTY",
-						"type": "nvarchar"
-					},
-					{
-						"name": "POSTALAREA",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TRANSPZONE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STREET",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DONT_USE_S",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STREETCODE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STREETABBR",
-						"type": "nvarchar"
-					},
-					{
-						"name": "HOUSE_NUM1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "HOUSE_NUM2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "HOUSE_NUM3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STR_SUPPL1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STR_SUPPL2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "STR_SUPPL3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "LOCATION",
-						"type": "nvarchar"
-					},
-					{
-						"name": "BUILDING",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLOOR",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ROOMNUMBER",
-						"type": "nvarchar"
-					},
-					{
-						"name": "COUNTRY",
-						"type": "nvarchar"
-					},
-					{
-						"name": "LANGU",
-						"type": "nvarchar"
-					},
-					{
-						"name": "REGION",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ADDR_GROUP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGGROUPS",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PERS_ADDR",
-						"type": "nvarchar"
-					},
-					{
-						"name": "SORT1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "SORT2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "SORT_PHN",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DEFLT_COMM",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TEL_NUMBER",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TEL_EXTENS",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FAX_NUMBER",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FAX_EXTENS",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM4",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM5",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM6",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM7",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM8",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM9",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM10",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM11",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM12",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FLAGCOMM13",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ADDRORIGIN",
-						"type": "nvarchar"
-					},
-					{
-						"name": "MC_NAME1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "MC_CITY1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "MC_STREET",
-						"type": "nvarchar"
-					},
-					{
-						"name": "EXTENSION1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "EXTENSION2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TIME_ZONE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TAXJURCODE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ADDRESS_ID",
-						"type": "nvarchar"
-					},
-					{
-						"name": "LANGU_CREA",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PO_BOX_LOBBY",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DELI_SERV_TYPE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DELI_SERV_NUMBER",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ATI",
-						"type": "nvarchar"
-					},
-					{
-						"name": "RTI",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DPV_IND",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DPV_FOOTNO",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TIGER_LONG",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TIGER_LATI",
-						"type": "nvarchar"
-					},
-					{
-						"name": "TIGER_MATC",
-						"type": "nvarchar"
-					}
-				],
-				"typeProperties": {
-					"schema": "stg_ECC",
-					"table": "ADRC"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Answer_datalake_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Brand Tracking"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"structure": [
-					{
-						"name": "answerid",
-						"type": "String"
-					},
-					{
-						"name": "answerlabel_swe",
-						"type": "String"
-					},
-					{
-						"name": "answerlabel",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": ",",
-						"rowDelimiter": "\n",
-						"quoteChar": "\"",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": "[parameters('Answer_datalake_source_properties_typeProperties_fileName')]",
-					"folderPath": {
-						"value": "[parameters('Answer_datalake_source_properties_typeProperties_folderPath')]",
-						"type": "Expression"
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Answer_sqldw_target')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Brand Tracking"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "answerid",
-						"type": "String"
-					},
-					{
-						"name": "answerlabel",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_brand_tracking].[answer]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Answers_blob_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_BlobStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Brand Tracking"
-				},
-				"annotations": [],
-				"type": "AzureBlob",
-				"structure": [
-					{
-						"name": "categoryid",
-						"type": "String"
-					},
-					{
-						"name": "answerid",
-						"type": "String"
-					},
-					{
-						"name": "answerlabel_swe",
-						"type": "String"
-					},
-					{
-						"name": "answerlabel",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": ",",
-						"rowDelimiter": "",
-						"quoteChar": "\"",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": "[parameters('Answers_blob_source_properties_typeProperties_fileName')]",
-					"folderPath": {
-						"value": "[parameters('Answers_blob_source_properties_typeProperties_folderPath')]",
-						"type": "Expression"
-					}
 				}
 			},
 			"dependsOn": []
