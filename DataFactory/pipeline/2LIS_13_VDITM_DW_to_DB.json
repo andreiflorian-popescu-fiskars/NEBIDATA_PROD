@@ -3,8 +3,16 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "2LIS_13_VDITM_DW_to_DB",
+				"name": "2LIS_13_VDITM_DL_to_DB",
 				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "2LIS_13_VDITM_DW_to_DL",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -12,13 +20,19 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"source": {
-						"type": "SqlDWSource"
+						"type": "AvroSource",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": true
+						}
 					},
 					"sink": {
 						"type": "AzureSqlSink",
-						"preCopyScript": "truncate table [customer_datashare].[2LIS_13_VDITM] ;\nALTER TABLE [customer_datashare].[2LIS_13_VDITM] DROP CONSTRAINT [2LIS_13_VDITM_pk] WITH ( ONLINE = OFF );"
+						"preCopyScript": "truncate table [Partition_Switch].[2LIS_13_VDITM_LOAD]",
+						"disableMetricsCollection": false
 					},
 					"enableStaging": false,
 					"translator": {
@@ -1029,7 +1043,7 @@
 				},
 				"inputs": [
 					{
-						"referenceName": "2LIS_13_VDITM_DW",
+						"referenceName": "2LIS_13_VDITM_DL_to_DB",
 						"type": "DatasetReference"
 					}
 				],
@@ -1041,16 +1055,9 @@
 				]
 			},
 			{
-				"name": "PK_Rebuild",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "2LIS_13_VDITM_DW_to_DB",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"name": "2LIS_13_VDITM_DW_to_DL",
+				"type": "Copy",
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -1058,17 +1065,47 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
-					"storedProcedureName": "[customer_datashare].[2LIS_13_VDITM_PK_Rebuild]"
+					"source": {
+						"type": "SqlDWSource"
+					},
+					"sink": {
+						"type": "AvroSink",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreWriteSettings"
+						},
+						"formatSettings": {
+							"type": "AvroWriteSettings",
+							"quoteAllText": true
+						}
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_BlobStorage",
+							"type": "LinkedServiceReference"
+						},
+						"enableCompression": true
+					}
 				},
-				"linkedServiceName": {
-					"referenceName": "REPORTINGPROD",
-					"type": "LinkedServiceReference"
-				}
+				"inputs": [
+					{
+						"referenceName": "2LIS_13_VDITM_DW",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "2LIS_13_VDITM_DW_to_DL_out",
+						"type": "DatasetReference"
+					}
+				]
 			}
 		],
 		"folder": {
-			"name": "DataShare/oData"
-		}
+			"name": "SAP ECC/TR_Billing"
+		},
+		"annotations": []
 	}
 }
