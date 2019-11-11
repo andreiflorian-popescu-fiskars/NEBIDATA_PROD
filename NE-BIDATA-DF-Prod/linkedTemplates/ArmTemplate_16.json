@@ -7,6 +7,14 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
 		},
+		"Gender_blob_source_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "*gender.csv"
+		},
+		"Gender_blob_source_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "@{pipeline().parameters.folderpath}"
+		},
 		"Gender_datalake_source_properties_typeProperties_fileName": {
 			"type": "string",
 			"defaultValue": "*gender.csv"
@@ -70,44 +78,101 @@
 		"JDE_Address_Book_F0101_VW_DL_source_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "JDE/inbound"
-		},
-		"JDE_Address_Book_F0101_VW_DL_target_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "@concat('Address_Book_F0101_VW_', formatDateTime(utcnow(),'yyyyMMdd'), '.txt')"
-		},
-		"JDE_Address_Book_F0101_VW_DL_target_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "JDE/inbound"
-		},
-		"JDE_Address_By_Date_F0116_VW_DL_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "Address_By_Date_F0116_VW*.txt"
-		},
-		"JDE_Address_By_Date_F0116_VW_DL_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "JDE/inbound"
-		},
-		"JDE_Address_By_Date_F0116_VW_DL_target_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "@concat('Address_By_Date_F0116_VW_', formatDateTime(utcnow(),'yyyyMMdd'), '.txt')"
-		},
-		"JDE_Address_By_Date_F0116_VW_DL_target_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "JDE/inbound"
-		},
-		"JDE_Birst_Customer_VW_DL_source_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "Birst_Customer_VW*.txt"
-		},
-		"JDE_Birst_Customer_VW_DL_source_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "JDE/inbound"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/GMD_SECUHFMEntityPerson_sqldw_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "MDS CIM"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PersonKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[gmd].[SecuHFMEntityPerson]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Gender_blob_source')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_BlobStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": [],
+				"type": "AzureBlob",
+				"structure": [
+					{
+						"name": "genderid",
+						"type": "String"
+					},
+					{
+						"name": "gender_swe",
+						"type": "String"
+					},
+					{
+						"name": "gender",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": ",",
+						"quoteChar": "\"",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "[parameters('Gender_blob_source_properties_typeProperties_fileName')]",
+					"folderPath": {
+						"value": "[parameters('Gender_blob_source_properties_typeProperties_folderPath')]",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/Gender_datalake_source')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
@@ -183,6 +248,203 @@
 				],
 				"typeProperties": {
 					"tableName": "[[stg_brand_tracking].[gender]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/IBM_Ecom_in')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "iPaas/Inputs/Availability_web"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "MATNR",
+						"type": "String"
+					},
+					{
+						"name": "KUNNR",
+						"type": "String"
+					},
+					{
+						"name": "WERKS",
+						"type": "String"
+					},
+					{
+						"name": "ADATE",
+						"type": "String"
+					},
+					{
+						"name": "QUANTITY",
+						"type": "String"
+					},
+					{
+						"name": "NEW_IND",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/IBM_Trade_In')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "iPaas/Inputs/Availability_trade"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "MATNR",
+						"type": "String"
+					},
+					{
+						"name": "KUNNR",
+						"type": "String"
+					},
+					{
+						"name": "WERKS",
+						"type": "String"
+					},
+					{
+						"name": "ADATE",
+						"type": "String"
+					},
+					{
+						"name": "QUANTITY",
+						"type": "String"
+					},
+					{
+						"name": "NEW_IND",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/IBM_iPaaS_Availability_ecom_in_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "MATNR",
+						"type": "varchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "varchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "varchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "varchar"
+					},
+					{
+						"name": "QUANTITY",
+						"type": "varchar"
+					},
+					{
+						"name": "NEW_IND",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_ECC",
+					"table": "IBM_iPaaS_Availability_web_in"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/IBM_iPaaS_Availability_trade_in_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "MATNR",
+						"type": "varchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "varchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "varchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "varchar"
+					},
+					{
+						"name": "QUANTITY",
+						"type": "varchar"
+					},
+					{
+						"name": "NEW_IND",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_ECC",
+					"table": "IBM_iPaaS_Availability_trade_in"
 				}
 			},
 			"dependsOn": []
@@ -1182,667 +1444,6 @@
 					},
 					"fileName": "[parameters('JDE_Address_Book_F0101_VW_DL_source_properties_typeProperties_fileName')]",
 					"folderPath": "[parameters('JDE_Address_Book_F0101_VW_DL_source_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Address_Book_F0101_VW_DL_target')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "|",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": {
-						"value": "[parameters('JDE_Address_Book_F0101_VW_DL_target_properties_typeProperties_fileName')]",
-						"type": "Expression"
-					},
-					"folderPath": "[parameters('JDE_Address_Book_F0101_VW_DL_target_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Address_Book_F0101_VW_sqldw_target')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Long Address Number",
-						"type": "String"
-					},
-					{
-						"name": "Tax ID",
-						"type": "String"
-					},
-					{
-						"name": "Alpha Name",
-						"type": "String"
-					},
-					{
-						"name": "Description Compressed",
-						"type": "String"
-					},
-					{
-						"name": "Business Unit",
-						"type": "String"
-					},
-					{
-						"name": "Industry Classification",
-						"type": "String"
-					},
-					{
-						"name": "Language",
-						"type": "String"
-					},
-					{
-						"name": "Search Type",
-						"type": "String"
-					},
-					{
-						"name": "Credit Message",
-						"type": "String"
-					},
-					{
-						"name": "PersonCorporation Code",
-						"type": "String"
-					},
-					{
-						"name": "ARAP Netting (Y)",
-						"type": "String"
-					},
-					{
-						"name": "Address Type 3 YN",
-						"type": "String"
-					},
-					{
-						"name": "Address Type 4 YN",
-						"type": "String"
-					},
-					{
-						"name": "Address Type 5 (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Payables YNM",
-						"type": "String"
-					},
-					{
-						"name": "Receivables (YN)",
-						"type": "String"
-					},
-					{
-						"name": "User Code",
-						"type": "String"
-					},
-					{
-						"name": "Miscellaneous Code",
-						"type": "String"
-					},
-					{
-						"name": "Employee (YN)",
-						"type": "String"
-					},
-					{
-						"name": "Subledger Inactive Code",
-						"type": "String"
-					},
-					{
-						"name": "Start Effective Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "Billto Address",
-						"type": "Decimal"
-					},
-					{
-						"name": "2nd Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "3rd Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "4th Address Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "Bank Remitto",
-						"type": "Decimal"
-					},
-					{
-						"name": "FactorSpecial Payee (Hard Coded)",
-						"type": "Decimal"
-					},
-					{
-						"name": "Category Code 1 (Market Channel)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 2 (Global Top 30)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 3 (US Top 30)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 4 (Global Region)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 5 (US Region)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 6 (Minority Code)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 7 (1099 Reporting)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 8",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 9",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 10",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 11 (Div Customer Ranking)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 12 (Div Market Channel)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 13 (Sales Manager)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 14 (Sale Rep - SubAcct)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 15 (Div Top 20)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 16 (Special Tracking)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 17 (Divisional Code 2)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 18 (Divisional Code 3)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 19 (Divisional Code 4)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 20 (Divisional Code 5)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 21",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 22",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 23",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 24",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 25",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 26 (Physical Location)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 27",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 28 (Traveler)",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 29",
-						"type": "String"
-					},
-					{
-						"name": "Category Code 30",
-						"type": "String"
-					},
-					{
-						"name": "GL Bank Account",
-						"type": "String"
-					},
-					{
-						"name": "Time Scheduled In",
-						"type": "Decimal"
-					},
-					{
-						"name": "Date Scheduled In",
-						"type": "Decimal"
-					},
-					{
-						"name": "Cleared (Y)",
-						"type": "String"
-					},
-					{
-						"name": "Remark",
-						"type": "String"
-					},
-					{
-						"name": "Certificate",
-						"type": "String"
-					},
-					{
-						"name": "Addl Ind Tax ID",
-						"type": "String"
-					},
-					{
-						"name": "Secondary Alpha Name",
-						"type": "String"
-					},
-					{
-						"name": "User Reserved Code",
-						"type": "String"
-					},
-					{
-						"name": "User Reverved Date",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Amount",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Number",
-						"type": "Decimal"
-					},
-					{
-						"name": "User Reserved Reference",
-						"type": "String"
-					},
-					{
-						"name": "User ID",
-						"type": "String"
-					},
-					{
-						"name": "Program ID",
-						"type": "String"
-					},
-					{
-						"name": "Date Updated",
-						"type": "Decimal"
-					},
-					{
-						"name": "Work Station ID",
-						"type": "String"
-					},
-					{
-						"name": "Time Last Updated",
-						"type": "Decimal"
-					},
-					{
-						"name": "Purple Flag",
-						"type": "String"
-					},
-					{
-						"name": "Shortcut Client Type",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_JDE].[Address_Book_F0101_VW_import]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Address_By_Date_F0116_VW_DL_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"structure": [
-					{
-						"name": "Address Number",
-						"type": "String"
-					},
-					{
-						"name": "Start Effective Date",
-						"type": "String"
-					},
-					{
-						"name": "Effective Date Existence (10)",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 1",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 2",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 3",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 4",
-						"type": "String"
-					},
-					{
-						"name": "Postal Code",
-						"type": "String"
-					},
-					{
-						"name": "City",
-						"type": "String"
-					},
-					{
-						"name": "County",
-						"type": "String"
-					},
-					{
-						"name": "State",
-						"type": "String"
-					},
-					{
-						"name": "Carrier Route (Future)",
-						"type": "String"
-					},
-					{
-						"name": "Bulk Mailing Center (Future)",
-						"type": "String"
-					},
-					{
-						"name": "Country",
-						"type": "String"
-					},
-					{
-						"name": "User ID",
-						"type": "String"
-					},
-					{
-						"name": "Program ID",
-						"type": "String"
-					},
-					{
-						"name": "Date Updated",
-						"type": "String"
-					},
-					{
-						"name": "Work Station ID",
-						"type": "String"
-					},
-					{
-						"name": "Time Last Updated",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "|",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": "[parameters('JDE_Address_By_Date_F0116_VW_DL_source_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('JDE_Address_By_Date_F0116_VW_DL_source_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Address_By_Date_F0116_VW_DL_target')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "|",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": {
-						"value": "[parameters('JDE_Address_By_Date_F0116_VW_DL_target_properties_typeProperties_fileName')]",
-						"type": "Expression"
-					},
-					"folderPath": "[parameters('JDE_Address_By_Date_F0116_VW_DL_target_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Address_By_Date_F0116_VW_sqldw_target')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "Address Number",
-						"type": "String"
-					},
-					{
-						"name": "Start Effective Date",
-						"type": "String"
-					},
-					{
-						"name": "Effective Date Existence (10)",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 1",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 2",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 3",
-						"type": "String"
-					},
-					{
-						"name": "Address Line 4",
-						"type": "String"
-					},
-					{
-						"name": "Postal Code",
-						"type": "String"
-					},
-					{
-						"name": "City",
-						"type": "String"
-					},
-					{
-						"name": "County",
-						"type": "String"
-					},
-					{
-						"name": "State",
-						"type": "String"
-					},
-					{
-						"name": "Carrier Route (Future)",
-						"type": "String"
-					},
-					{
-						"name": "Bulk Mailing Center (Future)",
-						"type": "String"
-					},
-					{
-						"name": "Country",
-						"type": "String"
-					},
-					{
-						"name": "User ID",
-						"type": "String"
-					},
-					{
-						"name": "Program ID",
-						"type": "String"
-					},
-					{
-						"name": "Date Updated",
-						"type": "String"
-					},
-					{
-						"name": "Work Station ID",
-						"type": "String"
-					},
-					{
-						"name": "Time Last Updated",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_JDE].[Address_By_Date_F0116_VW_import]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/JDE_Birst_Customer_VW_DL_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "JDE Import"
-				},
-				"annotations": [],
-				"type": "AzureDataLakeStoreFile",
-				"structure": [
-					{
-						"name": "Customer Number",
-						"type": "String"
-					},
-					{
-						"name": "Company Name",
-						"type": "String"
-					},
-					{
-						"name": "Country",
-						"type": "String"
-					},
-					{
-						"name": "Country Name",
-						"type": "String"
-					},
-					{
-						"name": "Channel",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "|",
-						"rowDelimiter": "",
-						"quoteChar": "\"",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": true
-					},
-					"fileName": "[parameters('JDE_Birst_Customer_VW_DL_source_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('JDE_Birst_Customer_VW_DL_source_properties_typeProperties_folderPath')]"
 				}
 			},
 			"dependsOn": []
