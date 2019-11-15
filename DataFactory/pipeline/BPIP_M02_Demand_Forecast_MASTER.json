@@ -1,12 +1,13 @@
 {
-	"name": "BPIP_M02_demand_forecast_DATALAKE",
+	"name": "BPIP_M02_Demand_Forecast_MASTER",
 	"properties": {
-		"description": "This is still under construction",
+		"description": "Daily master pipeline. Starts at 18:00 Finnish local time",
 		"activities": [
 			{
-				"name": "copy_sales_org_to_datalake",
+				"name": "SalesOrg from SAPBW to DL",
 				"description": "Copies sales org data from SAP BW to data lake.",
 				"type": "Copy",
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -45,12 +46,12 @@
 				]
 			},
 			{
-				"name": "copy_sales_org_to_sqldw",
+				"name": "SalesOrg from DL to STG",
 				"description": "Copies data from datalake to sqldw",
 				"type": "Copy",
 				"dependsOn": [
 					{
-						"activity": "copy_sales_org_to_datalake",
+						"activity": "SalesOrg from SAPBW to DL",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -108,12 +109,12 @@
 				]
 			},
 			{
-				"name": "sqldw_sales_org_merge",
+				"name": "SalesOrg from STG to DW",
 				"description": "Runs stored procedure ([stg_sapbw].[BPIP_M02_sales_org_merge]). This merges the data to final sales org table.",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "copy_sales_org_to_sqldw",
+						"activity": "SalesOrg from DL to STG",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -126,6 +127,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"storedProcedureName": "[stg_sapbw].[BPIP_M02_sales_org_merge]"
 				},
@@ -135,12 +137,12 @@
 				}
 			},
 			{
-				"name": "sqldw_get_lookup_table",
+				"name": "Get list of SalesOrg",
 				"description": "Date = the month you want to return, pass date as 'yyyy-mm-dd', will be transformed to yyyymm.\nSnapshotMonth = defines the forecast period when the forecast was done. Default = '#', meaning the current period. Otherwise in format 'yyyymm' for past periods.\nMonths = defines how many months rolling forecast you want to return. Default = 12.",
 				"type": "Lookup",
 				"dependsOn": [
 					{
-						"activity": "sqldw_sales_org_merge",
+						"activity": "SalesOrg from STG to DW",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -153,6 +155,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"source": {
 						"type": "SqlDWSource",
@@ -183,17 +186,18 @@
 				}
 			},
 			{
-				"name": "for_each_loop_for_lookup_table",
+				"name": "ForEach SalesOrg",
 				"description": "Uses lookup table values to loop the query in small batches.",
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "sqldw_get_lookup_table",
+						"activity": "Get list of SalesOrg",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					}
 				],
+				"userProperties": [],
 				"typeProperties": {
 					"items": {
 						"value": "@activity('sqldw_get_lookup_table').output.value",
@@ -204,6 +208,7 @@
 						{
 							"name": "copy_forecasts_from_sapbb_to_datalake",
 							"type": "Copy",
+							"dependsOn": [],
 							"policy": {
 								"timeout": "7.00:00:00",
 								"retry": 0,
@@ -211,6 +216,7 @@
 								"secureOutput": false,
 								"secureInput": false
 							},
+							"userProperties": [],
 							"typeProperties": {
 								"source": {
 									"type": "RelationalSource",
@@ -242,12 +248,12 @@
 				}
 			},
 			{
-				"name": "copy_datalake_to_sqldw",
+				"name": "Forecast files from DL to STG",
 				"description": "Copy monthly forecast files to sql dw",
 				"type": "Copy",
 				"dependsOn": [
 					{
-						"activity": "for_each_loop_for_lookup_table",
+						"activity": "ForEach SalesOrg",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -260,6 +266,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"source": {
 						"type": "AzureDataLakeStoreSource",
@@ -306,7 +313,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "copy_datalake_to_sqldw",
+						"activity": "Forecast files from DL to STG",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -319,6 +326,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"storedProcedureName": "[stg_sapbw].[BPIP_M02_demand_forecast_merge]",
 					"storedProcedureParameters": {
@@ -339,7 +347,8 @@
 		],
 		"folder": {
 			"name": "SAP BW - Demand Forecast"
-		}
+		},
+		"annotations": []
 	},
 	"type": "Microsoft.DataFactory/factories/pipelines"
 }
