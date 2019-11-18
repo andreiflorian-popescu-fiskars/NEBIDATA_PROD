@@ -35528,6 +35528,27 @@
 							"referenceName": "BIDATA_PROD_SQL_DW",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Copy fact to REPORTINGPROD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "sqldw_forecast_merge",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPIP_M02_Demand_Forecast_to_REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"folder": {
@@ -35544,6 +35565,7 @@
 				"[concat(variables('factoryId'), '/datasets/BPIP_M02_sqldw_lookup_tbl_source')]",
 				"[concat(variables('factoryId'), '/datasets/BPIP_M02_datalake_forecast_source')]",
 				"[concat(variables('factoryId'), '/datasets/BPIP_M02_sqldw_forecast_target')]",
+				"[concat(variables('factoryId'), '/pipelines/BPIP_M02_Demand_Forecast_to_REPORTINGPROD')]",
 				"[concat(variables('factoryId'), '/datasets/BPIP_M02_sapbw_forecast_source')]",
 				"[concat(variables('factoryId'), '/datasets/BPIP_M02_datalake_forecast_target')]"
 			]
@@ -47806,6 +47828,260 @@
 				"[concat(variables('factoryId'), '/datasets/CDS_DW_Out')]",
 				"[concat(variables('factoryId'), '/datasets/CDS_Files')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPIP_M02_Demand_Forecast_to_REPORTINGPROD')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy fact table to reporting db.",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FactDemandForecast_to_REPORTINGPROD",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [supply_chain].[FactDemandForecast] ",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Snapshotmonth",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Snapshotmonth",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "CalculationMonth",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CalculationMonth",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesOrganizationID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SalesOrganizationID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DistributionChannelID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DistributionChannelID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PlanningCustomerID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "PlanningCustomerID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MaterialID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MaterialID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesForecastQuantity",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SalesForecastQuantity",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesForecastValue",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "SalesForecastValue",
+											"type": "Decimal"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAPbw_FactDemandForecast_DW_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Supplychain_FactDemandForecast_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "FactDemandForecast_to_REPORTINGPROD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP BW - Demand Forecast"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/SAPbw_FactDemandForecast_DW_out')]",
+				"[concat(variables('factoryId'), '/datasets/Supplychain_FactDemandForecast_DB')]"
 			]
 		},
 		{
@@ -192023,6 +192299,74 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SAPbw_FactDemandForecast_DW_out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP BW - Demand Forecast"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Snapshotmonth",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "CalculationMonth",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesOrganizationID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DistributionChannelID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PlanningCustomerID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MaterialID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Currency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesForecastQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesForecastValue",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					}
+				],
+				"typeProperties": {
+					"schema": "sapbw",
+					"table": "FactDemandForecast"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/STG_GMD_HFMCurrencyRate_DW')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -194441,6 +194785,73 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Supplychain_FactDemandForecast_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "Snapshotmonth",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "CalculationMonth",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesOrganizationID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DistributionChannelID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PlanningCustomerID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MaterialID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Currency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesForecastQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesForecastValue",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[supply_chain].[FactDemandForecast]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
 			]
 		},
 		{
