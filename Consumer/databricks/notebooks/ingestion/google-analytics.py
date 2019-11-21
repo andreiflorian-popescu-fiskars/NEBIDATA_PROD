@@ -1,15 +1,15 @@
 # Databricks notebook source
-# This notebook requires that python packages apiclient and oauth2client are installed on the Databricks cluster
-# Code based on the following example
-# https://developers.google.com/analytics/devguides/reporting/core/v4/quickstart/service-py
-
 import datetime, calendar
 
 from pyspark.sql.types import StructField, StructType, StringType
 import pyspark.sql.functions as f
 
+# Requires that "apiclient" and "google-api-python-client" python packages are installed on cluster
 from googleapiclient.discovery import build
 from oauth2client.service_account import ServiceAccountCredentials
+
+# Requires that "retrying" python package is installed on spark cluster
+from retrying import retry
 
 # COMMAND ----------
 
@@ -29,25 +29,12 @@ ARGS = get_runtime_parameters()
 
 # COMMAND ----------
 
-authentication = {
-    "type": "service_account",
-    "project_id": "groovy-patrol-255906",
-    "private_key_id": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-private-key-id"),
-    # Note: the private key should contain new lines, not escaped new lines. 
-    "private_key": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-private-key"),
-    "client_email": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-client-email"),
-    "client_id": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-client-id"),
-    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-    "token_uri": "https://oauth2.googleapis.com/token",
-    "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-    "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/ga-api-integration%40groovy-patrol-255906.iam.gserviceaccount.com"
-}
-
-# COMMAND ----------
-
 def initialize_analyticsreporting(authentication):
     """
     Initialize and return an Analytics Reporting API V4 service object.
+    
+    Code for interfacing with this API is based on: 
+    https://developers.google.com/analytics/devguides/reporting/core/v4/quickstart/service-py
     """
     scopes = ['https://www.googleapis.com/auth/analytics.readonly']
     credentials = ServiceAccountCredentials.from_json_keyfile_dict(authentication, scopes)
@@ -76,7 +63,7 @@ def get_report(analytics, view_id, site_type, start_date, end_date):
     
     For a list of available metrics/dimensions, see:  
     https://ga-dev-tools.appspot.com/dimensions-metrics-explorer/
-    """
+    """    
     assert site_type in ['retail-site', 'brand-site']
     
     dimensions_list = [
@@ -195,15 +182,16 @@ def parse_ga_data(response, start_dtime, end_dtime):
 
 # COMMAND ----------
 
-def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end_date):
+def ingest_ga_reporting_data0(authentication, view_id, site_type, start_date, end_date):
+    # ingestion method without any error checking
     print(" * Fetching data from Google Analytics v4 reporting API for view_id : %s" % view_id)
     print(" * Fetching for time period : %s ... %s" % (start_date, end_date))
     
     analytics = initialize_analyticsreporting(authentication)
     response = get_report(analytics, view_id, site_type, start_date, end_date)
-
-    column_names, column_types, row_values = parse_ga_data(response, start_dtime, end_dtime) 
-
+    
+    column_names, column_types, row_values = parse_ga_data(response, start_dtime, end_dtime)  
+        
     print(" * Got total of %s rows" % len(row_values))
 
     # Create Spark data frame where all columns are strings
@@ -227,6 +215,18 @@ def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end
             raise Exception("Unknown type %s for column %s" % (column_type, column_name))
     
     return df
+  
+@retry(wait_exponential_multiplier = 5 * 1000, 
+       wait_exponential_max = 60 * 1000,
+       stop_max_attempt_number = 10)
+def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end_date):
+    # Call ingest_ga_reporting_data0 with error+retry handling, see https://github.com/rholder/retrying
+    # The below ensures that any exception is printed, so we know why we are retrying if the call fails.
+    try:
+        return ingest_ga_reporting_data0(authentication, view_id, site_type, start_date, end_date)
+    except Exception as e:
+        print(e)
+        raise e
 
 # COMMAND ----------
 
@@ -305,6 +305,21 @@ views_to_fetch = [
 # Set start-date first day of given month. end-date = last day of given month
 start_dtime = datetime.datetime(year=ARGS['YEAR'], month=ARGS['MONTH'], day=1, hour=0, minute=0, second=0)
 end_dtime = start_dtime.replace(day=calendar.monthrange(year=ARGS['YEAR'], month=ARGS['MONTH'])[1], hour=23, minute=59, second=59)
+
+# Account authenticated for the accessing the views with authentication key
+authentication = {
+    "type": "service_account",
+    "project_id": "groovy-patrol-255906",
+    "private_key_id": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-private-key-id"),
+    # Note: the private key should contain new lines, not escaped new lines. 
+    "private_key": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-private-key"),
+    "client_email": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-client-email"),
+    "client_id": dbutils.secrets.get(scope="nebidatadev", key="api-google-analytics-client-id"),
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+    "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+    "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/ga-api-integration%40groovy-patrol-255906.iam.gserviceaccount.com"
+}
 
 # COMMAND ----------
 
