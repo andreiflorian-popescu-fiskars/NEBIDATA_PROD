@@ -69,20 +69,47 @@ assert format_datetime(get_date_to_process({"YEAR": 2019, "MONTH": 1, "DAY": 2})
 
 # COMMAND ----------
 
-def get_report(analytics, view_id, start_date, end_date):
+def get_report(analytics, view_id, site_type, start_date, end_date):
     """
     Queries the Analytics Reporting API V4 and returns the Analytics Reporting API v4 
     response.
     
-    start_date, end_date: datetime objects.
-
     For a list of available metrics/dimensions, see:  
     https://ga-dev-tools.appspot.com/dimensions-metrics-explorer/
     """
+    assert site_type in ['retail-site', 'brand-site']
+    
+    dimensions_list = [
+        {'name': 'ga:country'},
+        {'name': 'ga:browser'}
+    ]
+
+    metrics_list = [
+        {'expression': 'ga:sessions'}, 
+        {'expression': 'ga:users'},
+        {'expression': 'ga:pageviews'},
+        {'expression': 'ga:uniquePageviews'},
+        {'expression': 'ga:bounceRate'},
+        {'expression': 'ga:avgTimeOnPage'}
+    ]
+    
+    if site_type == "retail-site":
+        # The below can only be queried for retail sites. For brand sites (that do not sell anything), the result 
+        # contain no "row"-field if these are queried. 
+        dimensions_list += [{'name': 'ga:userGender'}, {'name': 'ga:userAgeBracket'}]
+        
+        # The below metrics can be fetched for both brand sites and retail sites but will be zero for brand sites
+        # so we omit them.
+        metrics_list += [
+            {'expression': 'ga:transactionRevenue'},
+            {'expression': 'ga:goalConversionRateAll'},
+            {'expression': 'ga:revenuePerTransaction'},
+            {'expression': 'ga:uniquePurchases'}
+        ]
+  
     return analytics.reports().batchGet(
-        body={
-          'reportRequests': [
-          {
+        body = {
+          'reportRequests': [{
             'viewId': view_id,
             'dateRanges': [
                 {
@@ -90,24 +117,8 @@ def get_report(analytics, view_id, start_date, end_date):
                     'endDate': format_datetime(end_date)
                 }
             ],
-            'metrics': [
-                {'expression': 'ga:sessions'}, 
-                {'expression': 'ga:users'},
-                {'expression': 'ga:pageviews'},
-                {'expression': 'ga:uniquePageviews'},
-                {'expression': 'ga:transactionRevenue'},
-                {'expression': 'ga:goalConversionRateAll'},
-                {'expression': 'ga:bounceRate'},
-                {'expression': 'ga:revenuePerTransaction'},
-                {'expression': 'ga:uniquePurchases'},
-                {'expression': 'ga:avgTimeOnPage'}
-            ],
-            'dimensions': [
-                {'name': 'ga:country'},
-                {'name': 'ga:browser'},
-                {'name': 'ga:userGender'},
-                {'name': 'ga:userAgeBracket'}
-            ]
+            'metrics': metrics_list,
+            'dimensions': dimensions_list
           }]
         }
     ).execute()
@@ -164,7 +175,7 @@ def parse_ga_data(response, start_dtime, end_dtime):
     reports = response['reports']
     assert len(reports) == 1
     report = reports[0]
-    
+        
     if report['data'].get('isDataGolden', False) is False:
         print("WARNING: Data is not golden. Result for this query may change in the future!")
 
@@ -184,11 +195,12 @@ def parse_ga_data(response, start_dtime, end_dtime):
 
 # COMMAND ----------
 
-def ingest_ga_reporting_data(authentication, start_date, end_date, view_id):
+def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end_date):
     print(" * Fetching data from Google Analytics v4 reporting API for view_id : %s" % view_id)
     print(" * Fetching for time period : %s ... %s" % (start_date, end_date))
+    
     analytics = initialize_analyticsreporting(authentication)
-    response = get_report(analytics, view_id, start_date, end_date)
+    response = get_report(analytics, view_id, site_type, start_date, end_date)
 
     column_names, column_types, row_values = parse_ga_data(response, start_dtime, end_dtime) 
 
@@ -221,6 +233,8 @@ def ingest_ga_reporting_data(authentication, start_date, end_date, view_id):
 def make_path(paths, ARGS):
     """
     Construct path to Datalake storage Gen1
+    
+    
     """
     assert isinstance(paths, list) and len(paths) > 1
     assert set(ARGS.keys()) == set(["YEAR", "MONTH"])
@@ -228,28 +242,53 @@ def make_path(paths, ARGS):
     for path in paths:
         assert isinstance(path, str)
     
-    return 'dbfs:/mnt/dl1/%s/%04s/%02d/' % ("/".join(paths), ARGS['YEAR'], ARGS['MONTH'])
+    return 'dbfs:/mnt/root/consumerinsight/%s/%04s/%02d/' % ("/".join(paths), ARGS['YEAR'], ARGS['MONTH'])
         
-assert make_path(['a', 'b', 'c'], {"YEAR": 2019, "MONTH": 1}) == 'dbfs:/mnt/dl1/a/b/c/2019/01/'
-assert make_path(['a', 'b'], {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/dl1/a/b/2019/11/'
+assert make_path(['a', 'b', 'c'], {"YEAR": 2019, "MONTH": 1}) == 'dbfs:/mnt/root/consumerinsight/a/b/c/2019/01/'
+assert make_path(['a', 'b'], {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/consumerinsight/a/b/2019/11/'
 
 # COMMAND ----------
 
 # See https://analytics.google.com/analytics/web/#/report-home/a114447865w170295041p176166230
   
+views_to_fetch = [
+    # retail sites
+    {
+      "view_id": "170115286",
+      "comment": ["Iittala", "Finland"],
+      "site_type": "retail-site"
+    },
+    {
+      "view_id": "176162401",
+      "comment": ["Iittala", "International (excl FI and SE)"],
+      "site_type": "retail-site"
+    },
+    {
+      "view_id": "170133730",
+      "comment": ["Iittala", "Sweden"],
+      "site_type": "retail-site"
+    },
+    # brand sites
+    {
+      "view_id": "5432441",
+      "comment": ["Arabia"],
+      "site_type": "brand-site"
+    },
+    {
+      "view_id": "6191954",
+      "comment": ["Rorstrand"],
+      "site_type": "brand-site"
+    }  
+]
 
-views_to_fetch = {
-    #"182611331": ["Iittala", "Finland", "Attribution"],
-    "170115286": ["Iittala", "Finland", "Reporting"],
-    #"182616184": ["Iittala", "International (excl FI and SE)", "Attribution"],
-    "176162401": ["Iittala", "International (excl FI and SE)", "Reporting"],
-    "170128918": ["Iittala", "Iittala", "Roll up", "Reporting"],
-    #"182565093": ["Iittala", "Iittala", "Sweden", "Attribution"],
-    "170133730": ["Iittala", "Sweden", "Reporting"],
-    "170130470": ["Iittala", "International", "Unfiltered raw data"],
-    "184681093": ["Iittala", "International (excl FI)", "ROW", "Reporting view"],
-    #"176166230": ["Iittala", "ZZ", "Filter test view"]
-}
+# Views not fetched
+# "170128918", "Iittala", "Iittala", "Roll up", "Reporting"
+# "170130470", "Iittala", "International", "Unfiltered raw data"
+# "184681093", "Iittala", "International (excl FI)", "ROW", "Reporting view"
+# "182611331", "Iittala", "Finland", "Attribution"
+# "182616184", "Iittala", "International (excl FI and SE)", "Attribution"
+# "182565093", "Iittala", "Iittala", "Sweden", "Attribution"
+# "176166230", "Iittala", "ZZ", "Filter test view"
 
 # COMMAND ----------
 
@@ -262,33 +301,31 @@ views_to_fetch = {
 #  - "There is no upper limit restriction for an end-date.", see
 #    https://developers.google.com/analytics/devguides/reporting/core/v3/reference#startDate
 #    IE., this can be in the future.
-#
-# Below we set start-date first day of given month. end-date = last day of given month
 
+# Set start-date first day of given month. end-date = last day of given month
 start_dtime = datetime.datetime(year=ARGS['YEAR'], month=ARGS['MONTH'], day=1, hour=0, minute=0, second=0)
 end_dtime = start_dtime.replace(day=calendar.monthrange(year=ARGS['YEAR'], month=ARGS['MONTH'])[1], hour=23, minute=59, second=59)
 
 # COMMAND ----------
 
-for view_id, view_path in views_to_fetch.items():
+for view in views_to_fetch:
     print()
-    print(" *** ", view_id, view_path)
-    df = ingest_ga_reporting_data(authentication, start_dtime, end_dtime, view_id)
-    
-    # add constant columns
-    df = (df.withColumn('c:view_id', f.lit(view_id))
-            .withColumn('c:start_date', f.lit(start_dtime))
-            .withColumn('c:end_date', f.lit(end_dtime)))
+    print(" *** ", view, " *** ") 
+    df = ingest_ga_reporting_data(authentication, view["view_id"], view["site_type"], start_dtime, end_dtime)
+
+    # add constant query columns
+    df = (df.withColumn('query:view_id', f.lit(view["view_id"]))
+            .withColumn('query:start_dtime', f.lit(start_dtime))
+            .withColumn('query:end_dtime', f.lit(end_dtime)))
   
     print(" * Example rows ...")
-    df.show(25)
+    df.show(10)
     df.printSchema()
     
-    output_path = make_path(['google-analytics'] + view_path, ARGS)
+    output_path = make_path(['google-analytics', view["site_type"], view["view_id"], "monthly"], ARGS)
     print("Output path", output_path)
     
-    print("TODO: writing is disabled for now. Enable once path format and schema are confirmed.")
-    #df.coalesce(1).write.parquet(output_path)
+    df.coalesce(1).write.mode("overwrite").parquet(output_path)
 
 # COMMAND ----------
 
