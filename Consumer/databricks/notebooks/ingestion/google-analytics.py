@@ -72,12 +72,11 @@ def get_report(analytics, view_id, site_type, start_date, end_date):
     ]
 
     metrics_list = [
-        {'expression': 'ga:sessions'}, 
-        {'expression': 'ga:users'},
-        {'expression': 'ga:pageviews'},
-        {'expression': 'ga:uniquePageviews'},
+        {'expression': 'ga:sessions'},
+        {'expression': 'ga:newUsers'},
         {'expression': 'ga:bounceRate'},
-        {'expression': 'ga:avgTimeOnPage'}
+        {'expression': 'ga:avgTimeOnPage'},
+        {'expression': 'ga:avgSessionDuration'}    
     ]
     
     if site_type == "retail-site":
@@ -89,9 +88,8 @@ def get_report(analytics, view_id, site_type, start_date, end_date):
         # so we omit them.
         metrics_list += [
             {'expression': 'ga:transactionRevenue'},
-            {'expression': 'ga:goalConversionRateAll'},
-            {'expression': 'ga:revenuePerTransaction'},
-            {'expression': 'ga:uniquePurchases'}
+            {'expression': 'ga:transactionsPerSession'},
+            {'expression': 'ga:revenuePerTransaction'}
         ]
   
     return analytics.reports().batchGet(
@@ -280,15 +278,6 @@ views_to_fetch = [
       "site_type": "brand-site"
     }  
 ]
-
-# Views not fetched
-# "170128918", "Iittala", "Iittala", "Roll up", "Reporting"
-# "170130470", "Iittala", "International", "Unfiltered raw data"
-# "184681093", "Iittala", "International (excl FI)", "ROW", "Reporting view"
-# "182611331", "Iittala", "Finland", "Attribution"
-# "182616184", "Iittala", "International (excl FI and SE)", "Attribution"
-# "182565093", "Iittala", "Iittala", "Sweden", "Attribution"
-# "176166230", "Iittala", "ZZ", "Filter test view"
 
 # COMMAND ----------
 
