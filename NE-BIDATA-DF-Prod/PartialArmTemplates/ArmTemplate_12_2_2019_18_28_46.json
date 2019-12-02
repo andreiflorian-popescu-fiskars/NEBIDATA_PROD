@@ -1,0 +1,183 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_each_table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Define_tables_to_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('tables_to_copy')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Copy_table_from_DL_to_REPORTING_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "DROP TABLE IF EXISTS [ga].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parametrized_store_to_PROD_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@item().output_table_name",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Copy_table_from_DL_to_DW_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": false,
+											"preCopyScript": {
+												"value": "IF OBJECT_ID('[ga].[@{item().output_table_name}]') IS NOT NULL DROP TABLE [ga].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parameterized_store_to_DW",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": "@item().output_table_name"
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Define_tables_to_copy",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "tables_to_copy",
+							"value": [
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/brand-sites/",
+									"output_table_name": "brand_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/retail-sites/",
+									"output_table_name": "retail_sites"
+								}
+							]
+						}
+					}
+				],
+				"variables": {
+					"tables_to_copy": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		}
+	]
+}
