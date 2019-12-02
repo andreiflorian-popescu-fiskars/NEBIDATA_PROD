@@ -62,28 +62,319 @@
 		"Cross_Saleswf_FTP_out_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "CIM/prod/inbound/cross"
-		},
-		"Cross_Slsordwf_FTP_out_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "SLSORDWF*.TXT"
-		},
-		"Cross_Slsordwf_FTP_out_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "CIM/prod/inbound/cross"
-		},
-		"Cross_Stkintwf_FTP_out_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "STKINTWF*.TXT"
-		},
-		"Cross_Stkintwf_FTP_out_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "CIM/prod/inbound/cross"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/TESTI')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "TESTIAzureSqlDWTable1",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "TESTIAzureSqlTable3",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TVAG_DL_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "TVAG_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "TVAG_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_TVAG]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "TVAG_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"preCopyScript": "truncate table stg_ecc.tvag",
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ABGRU",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ABGRU",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DRAGR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DRAGR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EP_OFF",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EP_OFF",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FK_ERL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FK_ERL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KOWRR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KOWRR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "TVAG_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "TVAG_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "TVAG_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "TVAG_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [customer_datashare].[tvag]"
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ABGRU",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ABGRU",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DRAGR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DRAGR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EP_OFF",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EP_OFF",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FK_ERL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FK_ERL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KOWRR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KOWRR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "TVAG_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "TVAG_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/VBPA_WE_DL_to_DB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -3492,147 +3783,6 @@
 					},
 					"fileName": "[parameters('Cross_Saleswf_FTP_out_properties_typeProperties_fileName')]",
 					"folderPath": "[parameters('Cross_Saleswf_FTP_out_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Slsordwf_FTP_out')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "FileShare",
-				"structure": [
-					{
-						"name": "Prop_0",
-						"type": "String"
-					},
-					{
-						"name": "Prop_1",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "Prop_8",
-						"type": "String"
-					},
-					{
-						"name": "Prop_9",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "^",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
-					"fileName": "[parameters('Cross_Slsordwf_FTP_out_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('Cross_Slsordwf_FTP_out_properties_typeProperties_folderPath')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Stkintwf_FTP_out')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "FileShare",
-				"structure": [
-					{
-						"name": "Prop_0",
-						"type": "String"
-					},
-					{
-						"name": "Prop_1",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "Prop_8",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "^",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
-					"fileName": "[parameters('Cross_Stkintwf_FTP_out_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('Cross_Stkintwf_FTP_out_properties_typeProperties_folderPath')]"
 				}
 			},
 			"dependsOn": []

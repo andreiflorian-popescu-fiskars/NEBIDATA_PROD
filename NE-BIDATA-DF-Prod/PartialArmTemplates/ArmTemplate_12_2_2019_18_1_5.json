@@ -1,0 +1,499 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_Ingest_All_Monthly_Historical_Data')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Ingestion_Monthly_Google_Analytics_Data",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/ingestion/ga-ingest-historical-data"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy_data_to_DW_and_REPORTING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Ingestion_Monthly_Google_Analytics_Data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_Ingestion')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Google-Analytics-ingestion",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": {
+								"value": "@concat('/Shared/branches/', pipeline().parameters.BRANCH, '/ingestion/google-analytics')",
+								"type": "Expression"
+							},
+							"baseParameters": {
+								"YEAR": {
+									"value": "@pipeline().parameters.YEAR",
+									"type": "Expression"
+								},
+								"MONTH": {
+									"value": "@pipeline().parameters.MONTH",
+									"type": "Expression"
+								},
+								"BRANCH": {
+									"value": "@pipeline().parameters.BRANCH",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy_data_to_DW_and_REPORTING",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Google-Analytics-ingestion",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"parameters": {
+					"YEAR": {
+						"type": "string"
+					},
+					"MONTH": {
+						"type": "string"
+					},
+					"BRANCH": {
+						"type": "string",
+						"defaultValue": "master"
+					}
+				},
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_each_table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Define_tables_to_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('tables_to_copy')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Copy_table_from_DL_to_REPORTING_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "@{concat('DROP TABLE IF EXISTS [ga].[', item().output_table_name, ']')}",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parametrized_store_to_PROD_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@item().output_table_name",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Copy_table_from_DL_to_DW_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": false,
+											"preCopyScript": {
+												"value": "@{concat('IF OBJECT_ID(''[ga].[', item().output_table_name, ']'') IS NOT NULL DROP TABLE [ga].[', item().output_table_name, ']')}",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parameterized_store_to_DW",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": "@item().output_table_name"
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Define_tables_to_copy",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "tables_to_copy",
+							"value": [
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/brand-sites/",
+									"output_table_name": "brand_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/retail-sites/",
+									"output_table_name": "retail_sites"
+								}
+							]
+						}
+					}
+				],
+				"variables": {
+					"tables_to_copy": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/GA_load_parameterized_table_from_DL')]",
+				"[concat(variables('factoryId'), '/datasets/GA_parametrized_store_to_PROD_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/GA_parameterized_store_to_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_load_parameterized_table_from_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"datalake_input_path": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": {
+							"value": "@dataset().datalake_input_path",
+							"type": "Expression"
+						}
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_parameterized_store_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"table_name": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "ga",
+					"table": {
+						"value": "@dataset().table_name",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_parametrized_store_to_PROD_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"table_name": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "ga",
+					"table": {
+						"value": "@dataset().table_name",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Consumer-Google_Analytics_daily_trigger')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "GA_Ingestion",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"YEAR": "@utcnow('yyyy')",
+							"MONTH": "@utcnow('MM')",
+							"BRANCH": "master"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2019-11-16T14:25:00.000Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								7
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GA_Ingestion')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Consumer-Google_Analytics_monthly_trigger')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "GA_Ingestion",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"YEAR": "@formatDateTime(adddays(utcnow(),-5),'yyyy')",
+							"MONTH": "@formatDateTime(adddays(utcnow(),-5),'MM')",
+							"BRANCH": "master"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Month",
+						"interval": 1,
+						"startTime": "2019-11-25T08:01:00.000Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								9
+							],
+							"monthDays": [
+								3
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GA_Ingestion')]"
+			]
+		}
+	]
+}
