@@ -326,7 +326,12 @@ for view in views_to_fetch:
     df.show(10)
     df.printSchema()
 
-    output_path = make_path(['google-analytics', "monthly", view["site_type"], view["view_id"]], ARGS)
+    # Output path of format:
+    #     `google-analytics/monthly/brand-sites/6191954/2018/06/<parquet files>`
+    #
+    # This way we can recursively load eg. all brand site data by loading 
+    #     `google-analytics/monthly/brand-sites/*/*/*`.
+    output_path = make_path(['google-analytics', "monthly", view["site_type"] + "s", view["view_id"]], ARGS)
     print("Output path", output_path)
 
     df.coalesce(1).write.mode("overwrite").parquet(output_path)
