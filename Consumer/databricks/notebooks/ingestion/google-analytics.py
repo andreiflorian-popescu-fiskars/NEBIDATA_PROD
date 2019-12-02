@@ -325,10 +325,10 @@ for view in views_to_fetch:
     print(" * Example rows ...")
     df.show(10)
     df.printSchema()
-    
-    output_path = make_path(['google-analytics', view["site_type"], view["view_id"], "monthly"], ARGS)
+
+    output_path = make_path(['google-analytics', "monthly", view["site_type"], view["view_id"]], ARGS)
     print("Output path", output_path)
-    
+
     df.coalesce(1).write.mode("overwrite").parquet(output_path)
 
 # COMMAND ----------
