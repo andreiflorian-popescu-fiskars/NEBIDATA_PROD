@@ -1,0 +1,217 @@
+{
+	"name": "Pricat_to_Files_Delta",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup_iPaaS_Values_from Control_Table",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select customer,SalesOrganization,DistributionChannel,customer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'_Delta.json' as Filename from [customer_datashare].[Product_Catalog_Control] order by customer,SalesOrganization,DistributionChannel"
+					},
+					"dataset": {
+						"referenceName": "iPaaS_in_kysely",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach1",
+				"type": "ForEach",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_iPaaS_Values_from Control_Table').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "Making_the_Individual_Files_for_PRICAT",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": {
+										"value": "SELECT \n[Customer]\n      ,[SalesOrganization]\n      ,[DistributionChannel]\n      ,[TransactionType]\n      ,[TransactionDate]\n      ,[MaterialNumber]\n      ,[Brand]\n      ,[MaterialDescription]\n      ,[InternationalArticleNumber]\n      ,[CategoryOfInternationalArticleNumber]\n      ,[RRPPrice]\n      ,[PricingUnit]\n      ,[Unit]\n      ,[Currency]\n      ,[BaseUnitOfMeasure]\n      ,[MaterialGroup]\n      ,[ProductHierarchy]\n      ,[CrossPlantMaterialStatus]\n      ,[SizeDimensions]\n      ,[GrossWeight]\n      ,[NetWeight]\n      ,[WeightUnit]\n      ,[Volume]\n      ,[VolumeUnit]\n      ,[StratergicBusinessUnit]\n      ,[DeliveryPlant]\n      ,[CountryOfOrigin]\n      ,[CommImpCodeNo]\n      ,[CollectionGroup]\n      ,[ProductLine]\n      ,[ActualColor]\n      ,[NRFSizeCode]\n      ,[NRFSizeDescription]\n      ,[NRFColorCode]\n      ,[NRFColorDescription]\n      ,[RampUpDate]\n      ,[DeliveryStartDate]\n      ,[RampDownDate]\n      ,[DelistDate]\n      ,[MinimumOrderQuantity]\n\nFROM [customer_datashare].[PRICAT_Calculated]\nWHERE\n[PRICAT_Calculated].[Customer] = '@{Item().customer}'\nand [PRICAT_Calculated].[SalesOrganization] = '@{Item().SalesOrganization}'\nand [PRICAT_Calculated].[DistributionChannel] = '@{Item().DistributionChannel}'\n--ORDER BY\n--[Line#]",
+										"type": "Expression"
+									}
+								},
+								"sink": {
+									"type": "JsonSink",
+									"storeSettings": {
+										"type": "AzureDataLakeStoreWriteSettings"
+									},
+									"formatSettings": {
+										"type": "JsonWriteSettings",
+										"quoteAllText": true
+									}
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "CDS_DW_Out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "PRICAT_Json_Files",
+									"type": "DatasetReference",
+									"parameters": {
+										"Filename": {
+											"value": "@item().Filename",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Updating_File_Name_to_Control_Table",
+							"description": "Update Filename into the control table.",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Making_the_Individual_Files_for_PRICAT",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[SAP_ECC].[Product_Catalog_Control_Update_FileName_FULL]",
+								"storedProcedureParameters": {
+									"customer": {
+										"value": {
+											"value": "@{Item().customer}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"DistributionChannel": {
+										"value": {
+											"value": "@{Item().DistributionChannel}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@{Item().Filename}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SalesOrganization": {
+										"value": {
+											"value": "@{Item().SalesOrganization}",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "AzureSqlDW",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Updating_File_Name_to_Control_Table_REPORTINGDEV",
+							"description": "Update Filename into the control table.",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Making_the_Individual_Files_for_PRICAT",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[customer_datashare].[Product_Catalog_Control_Update_FileName_FULL]",
+								"storedProcedureParameters": {
+									"customer": {
+										"value": {
+											"value": "@{Item().customer}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"DistributionChannel": {
+										"value": {
+											"value": "@{Item().DistributionChannel}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@{Item().Filename}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SalesOrganization": {
+										"value": {
+											"value": "@{Item().SalesOrganization}",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "REPORTINGDEV",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "PRICAT"
+		},
+		"annotations": []
+	}
+}
