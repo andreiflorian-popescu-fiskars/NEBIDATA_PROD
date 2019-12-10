@@ -38048,6 +38048,262 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/BPM_SOP_Adjustment_from_DL_to_STG')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Fiskars SOP Adjustments",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "ups_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true,
+									"wildcardFileName": "*.txt",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table  [stg_bpm].[FiskarsSOPFrcAdj];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "ForecastVersion",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "SAPPlanningCustomer",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "SAPProduct",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "OverwriteForecastQty",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "OverwriteForecastValue",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "FiskarsSOPFrcAdjustment_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "FiskarsSOPFrcAdjustment_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "ups_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Fiskars SOP Adjustments",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/FiskarsSOPFrcAdjustment_DL')]",
+				"[concat(variables('factoryId'), '/datasets/FiskarsSOPFrcAdjustment_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Brand_Tracking_DATALAKE_stg_only')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -140513,6 +140769,9 @@
 					"referenceName": "REPORTINGDEV",
 					"type": "LinkedServiceReference"
 				},
+				"folder": {
+					"name": "Business Performance"
+				},
 				"annotations": [],
 				"type": "AzureSqlTable",
 				"schema": [
@@ -140610,6 +140869,9 @@
 				"linkedServiceName": {
 					"referenceName": "BIDATA_PROD_SQL_DW",
 					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Business Performance"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -147689,46 +147951,41 @@
 					"referenceName": "BIDATA_PROD_DataLakeStorage",
 					"type": "LinkedServiceReference"
 				},
+				"folder": {
+					"name": "Business Performance"
+				},
 				"annotations": [],
 				"type": "DelimitedText",
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "France_Adjustment 201910.txt",
-						"folderPath": "BusinessPerformance/Sourcefiles/FiskarsERP - Forecast Adjustment/France"
+						"folderPath": "BusinessPerformance/Sourcefiles/FiskarsERP - Forecast Adjustment"
 					},
 					"columnDelimiter": "\t",
 					"escapeChar": "\\",
-					"firstRowAsHeader": true,
+					"firstRowAsHeader": false,
 					"quoteChar": "\""
 				},
 				"schema": [
 					{
-						"name": "Forecast Version",
 						"type": "String"
 					},
 					{
-						"name": "Month",
 						"type": "String"
 					},
 					{
-						"name": "HFM Entity",
 						"type": "String"
 					},
 					{
-						"name": "SAP Planning customer",
 						"type": "String"
 					},
 					{
-						"name": "SAP Product",
 						"type": "String"
 					},
 					{
-						"name": "Overwrite Forecast Qty",
 						"type": "String"
 					},
 					{
-						"name": "Overwrite Forecast Value",
 						"type": "String"
 					}
 				]
@@ -147745,6 +148002,9 @@
 				"linkedServiceName": {
 					"referenceName": "BIDATA_PROD_SQL_DW",
 					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Business Performance"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
