@@ -1,10 +1,11 @@
 {
-	"name": "STG_GMD_HFMCurrencyRate",
+	"name": "HFM_MASTER",
 	"properties": {
 		"activities": [
 			{
 				"name": "usp_StartAudit",
 				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -12,6 +13,7 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"storedProcedureName": "[dbo].[usp_StartAudit]",
 					"storedProcedureParameters": {
@@ -52,49 +54,7 @@
 				}
 			},
 			{
-				"name": "usp_EndAudit",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "STG_GMD_HFMCurrencyRate",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_EndAudit]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunId",
-								"type": "Expression"
-							},
-							"type": "String"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "BIDATA_PROD_SQL_DW",
-					"type": "LinkedServiceReference"
-				}
-			},
-			{
-				"name": "STG_GMD_HFMCurrencyRate",
+				"name": "HFMCurrencyRate from DL to STG",
 				"description": "Copy data from datalake to sqldw",
 				"type": "Copy",
 				"dependsOn": [
@@ -112,21 +72,24 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
+				"userProperties": [],
 				"typeProperties": {
 					"source": {
 						"type": "DelimitedTextSource",
 						"storeSettings": {
-							"type": "AzureDataLakeStoreReadSetting"
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
 						},
 						"formatSettings": {
-							"type": "DelimitedTextReadSetting"
+							"type": "DelimitedTextReadSettings"
 						}
 					},
 					"sink": {
 						"type": "SqlDWSink",
-						"allowPolyBase": true,
 						"writeBatchSize": 10000,
 						"preCopyScript": "truncate table [stg_gmd].[HFM_CurrencyRate];",
+						"allowPolyBase": true,
 						"polyBaseSettings": {
 							"rejectValue": 0,
 							"rejectType": "value",
@@ -289,11 +252,144 @@
 						"type": "DatasetReference"
 					}
 				]
+			},
+			{
+				"name": "usp_HFMCurrencyRate",
+				"description": "Merge data from stage table to fact table",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "HFMCurrencyRate from DL to STG",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[gmd].[usp_HFMCurrencyRate]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "HFMCurrencyRate to REPORTINGDEV",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_HFMCurrencyRate",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "HFM_CurrencyRate_to_REPORTINGDEV",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "HFMCurrencyRate to REPORTINGDEV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "HFMCurrencyRate to REPORTINGPROD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "HFMCurrencyRate to REPORTINGPROD",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_HFMCurrencyRate",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "HFM_CurrencyRate_to_REPORTINGPROD",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
 			}
 		],
 		"folder": {
-			"name": "Supply Chain"
-		}
-	},
-	"type": "Microsoft.DataFactory/factories/pipelines"
+			"name": "HFM"
+		},
+		"annotations": []
+	}
 }
