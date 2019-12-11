@@ -13,6 +13,352 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/CustomerDataShare_iPaaS')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "truncate stg table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [SAP_ECC].[iPaaS-In] "
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_Fields",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_Combination",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 1,
+							"activities": [
+								{
+									"name": "Copy_Data_From_iPaaS",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010"
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "RestCustomerDataShare",
+											"type": "DatasetReference",
+											"parameters": {
+												"UrlParam": "@item().UrlParam"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "iPaaS_in_ProductCatalog_Sink",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									]
+								},
+								{
+									"name": "sink json and identitity data to db",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy_Data_From_iPaaS",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureDataLakeStoreSource",
+											"recursive": true
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,'''')}",
+												"type": "Expression"
+											},
+											"sqlWriterStoredProcedureName": "[[adf_process].[usp_ADFInsertIntoProciPAASJsonData]",
+											"sqlWriterTableType": "adf_process.iPAASAssortmentJson",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@item().Customer",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@item().DistributionChannel",
+														"type": "Expression"
+													}
+												},
+												"PipeLineName": {
+													"type": "String",
+													"value": {
+														"value": "@pipeline().Pipeline",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@item().SalesOrganization",
+														"type": "Expression"
+													}
+												}
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Json"
+													},
+													"sink": {
+														"name": "JsonData",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "DL_to_stg_ProductCatalog_Json",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ReportingDB_AzureSqlTable",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "parsed json from db to dw",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "sink json and identitity data to db",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,\n''')\nselect ''', item().Customer, ''' as Customer, ''', item().SalesOrganization, ''' as SalesOrganization, ''', \nitem().DistributionChannel, ''' as DistributionChannel ,\njson_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}\n",
+												"type": "Expression"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink"
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Customer"
+													},
+													"sink": {
+														"name": "Customer",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SalesOrganization"
+													},
+													"sink": {
+														"name": "SalesOrganization",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DistributionChannel"
+													},
+													"sink": {
+														"name": "DistributionChannel",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ProductId",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Product",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Plc",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Plc",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "date",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Date",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable1",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "Ipaas_in_from_DB",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "truncate stg table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_ECC",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "Jason_iPaaS_in",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerPO')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -37,8 +383,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -1132,8 +1478,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -1272,7 +1618,6 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": false,
 								"writeBatchSize": 10000,
 								"preCopyScript": "Truncate table [stg].[Gamma_POS_Sales]"
 							},
@@ -1436,8 +1781,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"preCopyScript": "Truncate table [stg_ECC].[IBM_iPaaS_Availability_trade_in]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -1568,8 +1913,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"preCopyScript": "Truncate table [stg_ECC].[IBM_iPaaS_Availability_web_in]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -1699,8 +2044,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -1776,7 +2121,6 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": false,
 								"preCopyScript": "truncate table [stg_ecc].[kna1]"
 							},
 							"enableStaging": false,
@@ -2296,7 +2640,6 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": false,
 								"writeBatchSize": 10000,
 								"preCopyScript": "Truncate table [stg_ECC].[KNMT]"
 							},
@@ -2419,8 +2762,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"preCopyScript": "truncate table stg_ecc.knvh",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -2891,9 +3234,9 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
 								"preCopyScript": "truncate table [stg_ECC].[KNVP]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -3007,8 +3350,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"preCopyScript": "truncate table [stg_ECC].[KNVV]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -3542,9 +3885,9 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
 								"preCopyScript": "Truncate table [stg_ECC].[KONP]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -3831,9 +4174,9 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"writeBatchSize": 10000,
 								"preCopyScript": "truncate table [stg_ecc].MARA",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -4174,8 +4517,8 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"allowPolyBase": true,
 								"preCopyScript": "truncate table [stg_ECC].[MARC]",
+								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
@@ -6441,398 +6784,6 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_ECC].[stg_DW_MARC]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/MD_Material"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MARM_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "MARM_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"allowPolyBase": true,
-								"preCopyScript": "truncate table [stg_ECC].[MARM]",
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "nebidatadevBlob",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "MANDT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MANDT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MEINH",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MEINH",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "UMREZ",
-											"type": "String"
-										},
-										"sink": {
-											"name": "UMREZ",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "UMREN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "UMREN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EANNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EANNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EAN11",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EAN11",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "NUMTP",
-											"type": "String"
-										},
-										"sink": {
-											"name": "NUMTP",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LAENG",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LAENG",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BREIT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BREIT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "HOEHE",
-											"type": "String"
-										},
-										"sink": {
-											"name": "HOEHE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MEABM",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MEABM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VOLUM",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VOLUM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VOLEH",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VOLEH",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BRGEW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BRGEW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GEWEI",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GEWEI",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MESUB",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MESUB",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ATINN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ATINN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MESRT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MESRT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "XFHDW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "XFHDW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "XBEWW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "XBEWW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KZWSO",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KZWSO",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MSEHI",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MSEHI",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BFLME_MARM",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BFLME_MARM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GTIN_VARIANT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GTIN_VARIANT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "NEST_FTR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "NEST_FTR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MAX_STACK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MAX_STACK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CAPAUSE",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CAPAUSE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TY2TQ",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TY2TQ",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "MARM_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "MARM_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "MARM_stg_to_DW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "MARM_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_ECC].[stg_DW_MARM]"
 						},
 						"linkedServiceName": {
 							"referenceName": "AzureSqlDW",
