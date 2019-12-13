@@ -61,4 +61,3 @@ ingest_historical_data(start_year = 2018, start_month = 5, notebook_path = NOTEB
 
 # COMMAND ----------
 
-

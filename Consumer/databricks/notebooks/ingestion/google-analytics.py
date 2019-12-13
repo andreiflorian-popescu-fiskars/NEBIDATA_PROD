@@ -231,8 +231,6 @@ def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end
 def make_path(paths, ARGS):
     """
     Construct path to Datalake storage Gen1
-    
-    
     """
     assert isinstance(paths, list) and len(paths) > 1
     assert set(ARGS.keys()) == set(["YEAR", "MONTH"])
