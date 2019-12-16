@@ -264,6 +264,11 @@ views_to_fetch = [
       "comment": ["Iittala", "Sweden"],
       "site_type": "retail-site"
     },
+    {
+      "view_id": "170130470",
+      "comment": ["Iittala", "International", "Unfiltered raw data"],
+      "site_type": "retail-site"
+    },
     # brand sites
     {
       "view_id": "5432441",
