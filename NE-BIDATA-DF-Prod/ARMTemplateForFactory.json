@@ -45263,6 +45263,91 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Consumer_Make_Gold_Layer')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ga-combine-historical-data-into-single-files",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Create Customer360 gold tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/ingestion/ga-combine-historical-data"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Create Customer360 gold tables",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/raw_to_gold/Consumer360"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy_gold_layer_to_DW_and_presentation",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "ga-combine-historical-data-into-single-files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/Databricks_NE_BIDATA_Dev')]",
+				"[concat(variables('factoryId'), '/pipelines/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CopyBrandTrackingTableDW_to_REPORTINGDEV')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -52045,7 +52130,7 @@
 						}
 					},
 					{
-						"name": "Copy_data_to_DW_and_REPORTING",
+						"name": "Consumer_make_gold_layer",
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
@@ -52058,7 +52143,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
-								"referenceName": "GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING",
+								"referenceName": "Consumer_Make_Gold_Layer",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -52073,7 +52158,7 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/Databricks_NE_BIDATA_Dev')]",
-				"[concat(variables('factoryId'), '/pipelines/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]"
+				"[concat(variables('factoryId'), '/pipelines/Consumer_Make_Gold_Layer')]"
 			]
 		},
 		{
@@ -52212,7 +52297,7 @@
 										"sink": {
 											"type": "AzureSqlSink",
 											"preCopyScript": {
-												"value": "DROP TABLE IF EXISTS [ga].[@{item().output_table_name}]",
+												"value": "DROP TABLE IF EXISTS [@{item().output_schema_name}].[@{item().output_table_name}]",
 												"type": "Expression"
 											},
 											"tableOption": "autoCreate",
@@ -52237,7 +52322,8 @@
 												"table_name": {
 													"value": "@item().output_table_name",
 													"type": "Expression"
-												}
+												},
+												"schema": "@item().output_schema_name"
 											}
 										}
 									]
@@ -52267,7 +52353,7 @@
 										"sink": {
 											"type": "SqlDWSink",
 											"preCopyScript": {
-												"value": "IF OBJECT_ID('[ga].[@{item().output_table_name}]') IS NOT NULL DROP TABLE [ga].[@{item().output_table_name}]",
+												"value": "IF OBJECT_ID('[@{item().output_schema_name}].[@{item().output_table_name}]') IS NOT NULL DROP TABLE [@{item().output_schema_name}].[@{item().output_table_name}]",
 												"type": "Expression"
 											},
 											"tableOption": "autoCreate",
@@ -52289,7 +52375,8 @@
 											"referenceName": "GA_parameterized_store_to_DW",
 											"type": "DatasetReference",
 											"parameters": {
-												"table_name": "@item().output_table_name"
+												"table_name": "@item().output_table_name",
+												"schema": "@item().output_schema_name"
 											}
 										}
 									]
@@ -52300,47 +52387,42 @@
 					{
 						"name": "Define_tables_to_copy",
 						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "ga-combine-historical-data-into-single-files",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"userProperties": [],
 						"typeProperties": {
 							"variableName": "tables_to_copy",
 							"value": [
 								{
 									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/brand-sites/",
+									"output_schema_name": "ga",
 									"output_table_name": "brand_sites"
 								},
 								{
 									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/retail-sites/",
+									"output_schema_name": "ga",
 									"output_table_name": "retail_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_basket/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_basket"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_RFM/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_RFM"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_store/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_store"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/MyIittala_contact/",
+									"output_schema_name": "consumer",
+									"output_table_name": "MyIittala_contact"
 								}
 							]
-						}
-					},
-					{
-						"name": "ga-combine-historical-data-into-single-files",
-						"type": "DatabricksNotebook",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Shared/branches/master/ingestion/ga-combine-historical-data"
-						},
-						"linkedServiceName": {
-							"referenceName": "Databricks_NE_BIDATA_Dev",
-							"type": "LinkedServiceReference"
 						}
 					}
 				],
@@ -52355,7 +52437,6 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/Databricks_NE_BIDATA_Dev')]",
 				"[concat(variables('factoryId'), '/datasets/GA_load_parameterized_table_from_DL')]",
 				"[concat(variables('factoryId'), '/datasets/GA_parametrized_store_to_PROD_SQL')]",
 				"[concat(variables('factoryId'), '/datasets/GA_parameterized_store_to_DW')]"
@@ -152140,13 +152221,19 @@
 				"parameters": {
 					"table_name": {
 						"type": "string"
+					},
+					"schema": {
+						"type": "string"
 					}
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
 				"schema": [],
 				"typeProperties": {
-					"schema": "ga",
+					"schema": {
+						"value": "@dataset().schema",
+						"type": "Expression"
+					},
 					"table": {
 						"value": "@dataset().table_name",
 						"type": "Expression"
@@ -152169,13 +152256,19 @@
 				"parameters": {
 					"table_name": {
 						"type": "string"
+					},
+					"schema": {
+						"type": "string"
 					}
 				},
 				"annotations": [],
 				"type": "AzureSqlTable",
 				"schema": [],
 				"typeProperties": {
-					"schema": "ga",
+					"schema": {
+						"value": "@dataset().schema",
+						"type": "Expression"
+					},
 					"table": {
 						"value": "@dataset().table_name",
 						"type": "Expression"

@@ -1,0 +1,414 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/Consumer_Make_Gold_Layer')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ga-combine-historical-data-into-single-files",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Create Customer360 gold tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/ingestion/ga-combine-historical-data"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Create Customer360 gold tables",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/raw_to_gold/Consumer360"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy_gold_layer_to_DW_and_presentation",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "ga-combine-historical-data-into-single-files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_Ingest_All_Monthly_Historical_Data')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Ingestion_Monthly_Google_Analytics_Data",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Shared/branches/master/ingestion/ga-ingest-historical-data"
+						},
+						"linkedServiceName": {
+							"referenceName": "Databricks_NE_BIDATA_Dev",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Consumer_make_gold_layer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Ingestion_Monthly_Google_Analytics_Data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Consumer_Make_Gold_Layer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Consumer_Make_Gold_Layer')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_each_table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Define_tables_to_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('tables_to_copy')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Copy_table_from_DL_to_REPORTING_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "DROP TABLE IF EXISTS [@{item().output_schema_name}].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parametrized_store_to_PROD_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@item().output_table_name",
+													"type": "Expression"
+												},
+												"schema": "@item().output_schema_name"
+											}
+										}
+									]
+								},
+								{
+									"name": "Copy_table_from_DL_to_DW_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"preCopyScript": {
+												"value": "IF OBJECT_ID('[@{item().output_schema_name}].[@{item().output_table_name}]') IS NOT NULL DROP TABLE [@{item().output_schema_name}].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parameterized_store_to_DW",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": "@item().output_table_name",
+												"schema": "@item().output_schema_name"
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Define_tables_to_copy",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "tables_to_copy",
+							"value": [
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/brand-sites/",
+									"output_schema_name": "ga",
+									"output_table_name": "brand_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/retail-sites/",
+									"output_schema_name": "ga",
+									"output_table_name": "retail_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_basket/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_basket"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_RFM/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_RFM"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_store/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_store"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/MyIittala_contact/",
+									"output_schema_name": "consumer",
+									"output_table_name": "MyIittala_contact"
+								}
+							]
+						}
+					}
+				],
+				"variables": {
+					"tables_to_copy": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/GA_parametrized_store_to_PROD_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/GA_parameterized_store_to_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_parameterized_store_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"table_name": {
+						"type": "string"
+					},
+					"schema": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().schema",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().table_name",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/GA_parametrized_store_to_PROD_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"table_name": {
+						"type": "string"
+					},
+					"schema": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().schema",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().table_name",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}
