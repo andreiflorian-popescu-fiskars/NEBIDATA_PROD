@@ -26,7 +26,3 @@ def write_to_gold(df, tablename):
 
 # COMMAND ----------
 
-dbutils.fs.ls('dbfs:/mnt/root/consumerinsight/')
-
-# COMMAND ----------
-

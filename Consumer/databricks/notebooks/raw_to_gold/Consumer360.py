@@ -785,7 +785,7 @@ display(df_store)
 
 # COMMAND ----------
 
-write_to_gold(df=consumer, tablename="MyIittala_contact", date_params={})
+write_to_gold(df=consumer, tablename="MyIittala_contact")
 
 # COMMAND ----------
 
