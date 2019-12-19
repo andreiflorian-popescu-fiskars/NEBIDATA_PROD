@@ -250,6 +250,11 @@ assert make_path(['a', 'b'], {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/con
 views_to_fetch = [
     # retail sites
     {
+      "view_id": "42302866",
+      "comment": ["Royal Copenhagen", "All markets"],
+      "site_type": "retail-site"
+    },
+    {
       "view_id": "170115286",
       "comment": ["Iittala", "Finland"],
       "site_type": "retail-site"
