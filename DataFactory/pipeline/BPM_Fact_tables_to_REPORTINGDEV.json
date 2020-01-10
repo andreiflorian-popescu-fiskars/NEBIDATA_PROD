@@ -3,202 +3,6 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "FactProfitAndLoss",
-				"type": "Copy",
-				"dependsOn": [
-					{
-						"activity": "FactNS_NIS_SCost_QTY",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"source": {
-						"type": "SqlDWSource"
-					},
-					"sink": {
-						"type": "AzureSqlSink",
-						"preCopyScript": "truncate table [Partition_Switch].[FactProfitAndLoss];",
-						"disableMetricsCollection": false
-					},
-					"enableStaging": false,
-					"translator": {
-						"type": "TabularTranslator",
-						"mappings": [
-							{
-								"source": {
-									"name": "SourceSystemKey",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "SourceSystemKey",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "DimMapFiskarsERPHFMEntityKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "DimMapFiskarsERPHFMEntityKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "Local Customer Code",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Local Customer Code",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Local ShipTo Code",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Local ShipTo Code",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Local Product Code",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Local Product Code",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "ProductKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "ProductKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "UnitOfMeasure",
-									"type": "String"
-								},
-								"sink": {
-									"name": "UnitOfMeasure",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Currency",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Currency",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "DateKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "DateKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "Profit & Loss in Entity Currency",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Profit & Loss in Entity Currency",
-									"type": "Decimal"
-								}
-							},
-							{
-								"source": {
-									"name": "Quantity",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Quantity",
-									"type": "Decimal"
-								}
-							},
-							{
-								"source": {
-									"name": "Inv. NetSales in Entity Currency",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Inv. NetSales in Entity Currency",
-									"type": "Decimal"
-								}
-							}
-						]
-					}
-				},
-				"inputs": [
-					{
-						"referenceName": "BPM_FactProfitAndLoss_DW_out",
-						"type": "DatasetReference"
-					}
-				],
-				"outputs": [
-					{
-						"referenceName": "Partition_Switch_FactProfitAndLoss_REPORTINGDEV_DB",
-						"type": "DatasetReference"
-					}
-				]
-			},
-			{
-				"name": "usp_FactProfitAndLoss",
-				"description": "Partition Switch",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "FactProfitAndLoss",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[Partition_Switch].[usp_FactProfitAndLoss]"
-				},
-				"linkedServiceName": {
-					"referenceName": "REPORTINGDEV",
-					"type": "LinkedServiceReference"
-				}
-			},
-			{
 				"name": "usp_FactBud_Est_Frc",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
@@ -1288,6 +1092,432 @@
 							"userProperties": [],
 							"typeProperties": {
 								"storedProcedureName": "[Partition_Switch].[usp_FactNS_NIS_SCost_QTY]"
+							},
+							"linkedServiceName": {
+								"referenceName": "REPORTINGDEV",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "FactProfitAndLoss",
+				"description": "Monday-Saturday: Copy Delta\nSunday: Copy full table",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "FactNS_NIS_SCost_QTY",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@bool(equals(dayOfWeek(pipeline().TriggerTime),0))",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Delta table from DW to DB",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"queryTimeout": "02:00:00"
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "truncate table [bpm].[FactProfitAndLoss_Delta];",
+									"disableMetricsCollection": false
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_BlobStorage",
+										"type": "LinkedServiceReference"
+									},
+									"path": "temppolybasecontainer"
+								},
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "delta",
+												"type": "String"
+											},
+											"sink": {
+												"name": "delta",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceSystemKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "SourceSystemKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "DimMapFiskarsERPHFMEntityKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DimMapFiskarsERPHFMEntityKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Local Customer Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local Customer Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Local ShipTo Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local ShipTo Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Local Product Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local Product Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "UnitOfMeasure",
+												"type": "String"
+											},
+											"sink": {
+												"name": "UnitOfMeasure",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "DateKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DateKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Profit & Loss in Entity Currency",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Profit & Loss in Entity Currency",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Quantity",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Inv. NetSales in Entity Currency",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Inv. NetSales in Entity Currency",
+												"type": "Decimal"
+											}
+										}
+									]
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "BPM_FactProfitAndLoss_Delta_DW_out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "BPM_FactProfitAndLoss_Delta_REPORTINGDEV_DB",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Process delta",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Delta table from DW to DB",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[bpm].[FactProfitAndLoss_Process_Delta]"
+							},
+							"linkedServiceName": {
+								"referenceName": "REPORTINGDEV",
+								"type": "LinkedServiceReference"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Full table from DW to DB",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"queryTimeout": "02:00:00"
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "truncate table [Partition_Switch].[FactProfitAndLoss];",
+									"disableMetricsCollection": false
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_BlobStorage",
+										"type": "LinkedServiceReference"
+									},
+									"path": "temppolybasecontainer"
+								},
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "SourceSystemKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "SourceSystemKey",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "DimMapFiskarsERPHFMEntityKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DimMapFiskarsERPHFMEntityKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Local Customer Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local Customer Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Local ShipTo Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local ShipTo Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Local Product Code",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Local Product Code",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "UnitOfMeasure",
+												"type": "String"
+											},
+											"sink": {
+												"name": "UnitOfMeasure",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "DateKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DateKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Profit & Loss in Entity Currency",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Profit & Loss in Entity Currency",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Quantity",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Inv. NetSales in Entity Currency",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Inv. NetSales in Entity Currency",
+												"type": "Decimal"
+											}
+										}
+									]
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "BPM_FactProfitAndLoss_DW_out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "Partition_Switch_FactProfitAndLoss_REPORTINGDEV_DB",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Partition switch",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Full table from DW to DB",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[Partition_Switch].[usp_FactProfitAndLoss]"
 							},
 							"linkedServiceName": {
 								"referenceName": "REPORTINGDEV",
