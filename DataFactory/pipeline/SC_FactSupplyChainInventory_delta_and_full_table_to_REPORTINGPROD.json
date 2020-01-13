@@ -59,7 +59,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "Process delta rows",
+						"activity": "FactSupplyChainInventory",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -98,8 +98,9 @@
 				}
 			},
 			{
-				"name": "Copy delta to DB",
-				"type": "Copy",
+				"name": "FactSupplyChainInventory",
+				"description": "Monday-Saturday: Copy Delta\nSunday: Copy full table",
+				"type": "IfCondition",
 				"dependsOn": [
 					{
 						"activity": "usp_StartAudit",
@@ -108,216 +109,438 @@
 						]
 					}
 				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
 				"userProperties": [],
 				"typeProperties": {
-					"source": {
-						"type": "SqlDWSource",
-						"queryTimeout": "02:00:00"
+					"expression": {
+						"value": "@bool(equals(dayOfWeek(pipeline().TriggerTime),0))",
+						"type": "Expression"
 					},
-					"sink": {
-						"type": "AzureSqlSink",
-						"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory_Delta];",
-						"disableMetricsCollection": false
-					},
-					"enableStaging": true,
-					"stagingSettings": {
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_BlobStorage",
-							"type": "LinkedServiceReference"
+					"ifFalseActivities": [
+						{
+							"name": "FactSupplyChainInventory Delta table from DW to DB",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"queryTimeout": "02:00:00"
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "truncate table [supply_chain].[FactSupplyChainInventory_Delta];",
+									"disableMetricsCollection": false
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_BlobStorage",
+										"type": "LinkedServiceReference"
+									},
+									"path": "temppolybasecontainer"
+								},
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "delta",
+												"type": "String"
+											},
+											"sink": {
+												"name": "delta",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "DateKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DateKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "StorageLocationKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "StorageLocationKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Quantity",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity_UoM",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Quantity_UoM",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Value_LCUR",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Value_LCUR",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency_LCUR",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency_LCUR",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Value_RCUR",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Value_RCUR",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency_RCUR",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency_RCUR",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceSystemCode",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceSystemCode",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceSystemName",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceSystemName",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Insert_AuditKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "Insert_AuditKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Update_AuditKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "Update_AuditKEY",
+												"type": "Int32"
+											}
+										}
+									]
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SupplyChain_FactSupplyChainInventory_Delta_DW_out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "SupplyChain_FactSupplyChainInventory_Delta_DB",
+									"type": "DatasetReference"
+								}
+							]
 						},
-						"path": "temppolybasecontainer"
-					},
-					"translator": {
-						"type": "TabularTranslator",
-						"mappings": [
-							{
-								"source": {
-									"name": "delta",
-									"type": "String"
-								},
-								"sink": {
-									"name": "delta",
-									"type": "String"
+						{
+							"name": "FactSupplyChainInventory Process delta",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "FactSupplyChainInventory Delta table from DW to DB",
+									"dependencyConditions": [
+										"Succeeded"
+									]
 								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
 							},
-							{
-								"source": {
-									"name": "ProductKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "ProductKEY",
-									"type": "Int32"
-								}
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[supply_chain].[FactSupplyChainInventory_Process_Delta]"
 							},
-							{
-								"source": {
-									"name": "DateKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "DateKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "StorageLocationKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "StorageLocationKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "Quantity",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Quantity",
-									"type": "Decimal"
-								}
-							},
-							{
-								"source": {
-									"name": "Quantity_UoM",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Quantity_UoM",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Value_LCUR",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Value_LCUR",
-									"type": "Decimal"
-								}
-							},
-							{
-								"source": {
-									"name": "Currency_LCUR",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Currency_LCUR",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Value_RCUR",
-									"type": "Decimal"
-								},
-								"sink": {
-									"name": "Value_RCUR",
-									"type": "Decimal"
-								}
-							},
-							{
-								"source": {
-									"name": "Currency_RCUR",
-									"type": "String"
-								},
-								"sink": {
-									"name": "Currency_RCUR",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "SourceSystemCode",
-									"type": "String"
-								},
-								"sink": {
-									"name": "SourceSystemCode",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "SourceSystemName",
-									"type": "String"
-								},
-								"sink": {
-									"name": "SourceSystemName",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"name": "Insert_AuditKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "Insert_AuditKEY",
-									"type": "Int32"
-								}
-							},
-							{
-								"source": {
-									"name": "Update_AuditKEY",
-									"type": "Int32"
-								},
-								"sink": {
-									"name": "Update_AuditKEY",
-									"type": "Int32"
-								}
+							"linkedServiceName": {
+								"referenceName": "REPORTINGPROD",
+								"type": "LinkedServiceReference"
 							}
-						]
-					}
-				},
-				"inputs": [
-					{
-						"referenceName": "SupplyChain_FactSupplyChainInventory_Delta_DW_out",
-						"type": "DatasetReference"
-					}
-				],
-				"outputs": [
-					{
-						"referenceName": "SupplyChain_FactSupplyChainInventory_Delta_DB",
-						"type": "DatasetReference"
-					}
-				]
-			},
-			{
-				"name": "Process delta rows",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "Copy delta to DB",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[supply_chain].[FactSupplyChainInventory_Process_Delta]"
-				},
-				"linkedServiceName": {
-					"referenceName": "REPORTINGPROD",
-					"type": "LinkedServiceReference"
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "FactSupplyChainInventory Full table from DW to DB",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"queryTimeout": "02:00:00"
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "truncate table [Partition_Switch].[FactSupplyChainInventory];",
+									"disableMetricsCollection": false
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_BlobStorage",
+										"type": "LinkedServiceReference"
+									},
+									"path": "temppolybasecontainer"
+								},
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "ProductKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "DateKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "DateKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "StorageLocationKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "StorageLocationKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Quantity",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Quantity_UoM",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Quantity_UoM",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Value_LCUR",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Value_LCUR",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency_LCUR",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency_LCUR",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Value_RCUR",
+												"type": "Decimal"
+											},
+											"sink": {
+												"name": "Value_RCUR",
+												"type": "Decimal"
+											}
+										},
+										{
+											"source": {
+												"name": "Currency_RCUR",
+												"type": "String"
+											},
+											"sink": {
+												"name": "Currency_RCUR",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceSystemCode",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceSystemCode",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceSystemName",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceSystemName",
+												"type": "String"
+											}
+										},
+										{
+											"source": {
+												"name": "Insert_AuditKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "Insert_AuditKEY",
+												"type": "Int32"
+											}
+										},
+										{
+											"source": {
+												"name": "Update_AuditKEY",
+												"type": "Int32"
+											},
+											"sink": {
+												"name": "Update_AuditKEY",
+												"type": "Int32"
+											}
+										}
+									]
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SupplyChain_FactSupplyChainInventory_DW_out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "Partition_Switch_FactSupplyChainInventory_DB",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "FactSupplyChainInventory Partition switch",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "FactSupplyChainInventory Full table from DW to DB",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[Partition_Switch].[usp_FactSupplyChainInventory]"
+							},
+							"linkedServiceName": {
+								"referenceName": "REPORTINGPROD",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
 				}
 			}
 		],
