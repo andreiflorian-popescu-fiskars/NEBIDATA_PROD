@@ -1,0 +1,6703 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM FactNS_NIS_SCost_QTY')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "DROP and CREATE TABLE [bpm].[FactNS_NIS_SCost_QTY]",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "CTAS PRELOAD Fiskars ERP data",
+						"description": "Insert Fiskars ERP sales data into preload table from [sapbw].[FactFAIPD21_unpivot]",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Create FACT TABLE and statictics and indexes",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Insert PRELOAD OtherSources ArchivedSystems data",
+						"description": "Insert \"Other Sources\" ArchivedSystems data",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CTAS PRELOAD Fiskars ERP data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_insert_OtherSourcesArchivedSystems_sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Insert PRELOAD Cross data",
+						"description": "Insert Cross data",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Insert PRELOAD OtherSources RUS KOR HK",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_insert_Cross_sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Create FACT TABLE and statictics and indexes",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Create DELTA",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_Create_Statistics_and_indexes]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Insert PRELOAD OtherSources RUS KOR HK",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Insert PRELOAD OtherSources ArchivedSystems data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_insert_OtherSources_sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Insert PRELOAD 0_MANUAL_ACT_ADJ",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Insert PRELOAD Cross data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_insert_0_MANUAL_ACT_ADJ]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Insert PRELOAD Rogaska SalesFI",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Insert PRELOAD 0_MANUAL_ACT_ADJ",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_insert_Rogaska_sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Create DELTA",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Insert PRELOAD Rogaska SalesFI",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactNS_NIS_SCost_QTY_Create_Fact_And_Delta_Table]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM FactProfitAndLoss')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Rename objects and create statistics and index",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Create new fact and delta tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactProfitAndLoss]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Rename objects and create statistics and index",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Create new fact and delta tables",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactProfitAndLoss_Create_Delta]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM FiskarsERP_DS_IC_FILTER_LIST')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FiskarsERP_DS_IC_FILTER_LIST",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_bpm].[FiskarsERP_DS_IC_FILTER_LIST];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "0CUSTOMER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "0CUSTOMER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZSGTXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZSGTXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "0COUNTRY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "0COUNTRY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZCATTR2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZCATTR2",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BPM_FiskarsERP_DS_IC_FILTER_LIST_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPM_FiskarsERP_DS_IC_FILTER_LIST_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "FiskarsERP_DS_IC_FILTER_LIST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM_FactBud_Est_Frc')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_FactBud_Est_Frc",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_FactBud_Est_Frc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_FactBud_Est_Frc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM_FactSOPDemandFrc')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_SOP_Demand_Frc_Others",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_Fact_SOP_Demand_Frc_Others]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_SOP_Demand_Frc_Fiskars_Adj",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_SOP_Demand_Frc_Fiskars",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_SOP_Demand_Frc_Others",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_Fact_SOP_Demand_Frc_Fiskars]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_temp_Fact_SOP_Demand_Frc_Fiskars_Adj",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_SOP_Demand_Frc_Fiskars",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_temp_Fact_SOP_Demand_Frc_Fiskars_Adj]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_SOP_Demand_Frc_Fiskars_Adj",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_temp_Fact_SOP_Demand_Frc_Fiskars_Adj",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_Fact_SOP_Demand_Frc_Fiskars_Adj]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FiskarsERP_DS_IC_FILTER_LIST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FiskarsERP_DS_IC_FILTER_LIST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "BPM FactProfitAndLoss",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "OtherSources_Forecast_Cost",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FactProfitAndLoss",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "BPM FactNS_NIS_SCost_QTY",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM FactProfitAndLoss",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FactNS_NIS_SCost_QTY",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "BPM_FactSOPDemandSrc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "HFM_Reconciliation_from_DL_to_STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "FiskarsERP_DS_IC_FILTER_LIST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "HFM_Reconciliation_from_DL_to_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "BPM_FactBud_Est_Frc",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM FactNS_NIS_SCost_QTY",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM_FactBud_Est_Frc",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "OtherSourcesArchivedSystems from DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources ArchivedSystems_from_DL_to_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "OtherSources_RUS_KOR_CHN from DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "OtherSourcesArchivedSystems from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources_RUS_KOR_CHN",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "BPM_FactSOPDemandSrc",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM_FactBud_Est_Frc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM_FactSOPDemandFrc",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "OtherSources_Forecast_Cost",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "HFM_Reconciliation_from_DL_to_STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "OtherSources_RUS_KOR_CHN from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources_Forecast_Cost",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/BPM FiskarsERP_DS_IC_FILTER_LIST')]",
+				"[concat(variables('factoryId'), '/pipelines/BPM FactProfitAndLoss')]",
+				"[concat(variables('factoryId'), '/pipelines/BPM FactNS_NIS_SCost_QTY')]",
+				"[concat(variables('factoryId'), '/pipelines/HFM_Reconciliation_from_DL_to_STG')]",
+				"[concat(variables('factoryId'), '/pipelines/BPM_FactBud_Est_Frc')]",
+				"[concat(variables('factoryId'), '/pipelines/OtherSources ArchivedSystems_from_DL_to_STG')]",
+				"[concat(variables('factoryId'), '/pipelines/OtherSources_RUS_KOR_CHN')]",
+				"[concat(variables('factoryId'), '/pipelines/BPM_FactSOPDemandFrc')]",
+				"[concat(variables('factoryId'), '/pipelines/OtherSources_Forecast_Cost')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_DataLakeArchiveAndCleaning')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup\nand empty dailydata folder",
+				"activities": [
+					{
+						"name": "Dailydata_to_archive",
+						"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Dailydata_DL_folder",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_DailydataBackup_DL_folder",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Empty_dailydata_folder",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Dailydata_to_archive",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Cross_Dailydata_DL_folder",
+								"type": "DatasetReference"
+							},
+							"enableLogging": false
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_FactCrossDailySales')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Process fact table (delete insert)",
+				"activities": [
+					{
+						"name": "usp_FactCrossDailySales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[cross].[usp_FactCrossDailySales]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[cross].FactCrossDailySales",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_FactCrossDailySales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_FactCrossInventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[birst].[FactCrossInventory]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Birst_CrossInventory",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[cross].[usp_Birst_FactCrossInventory]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Birst_CrossInventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_FactCrossMonthlyAverageCost')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Process fact table (delete insert)",
+				"activities": [
+					{
+						"name": "usp_FactCrossMonthlyAverageCost",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[cross].[usp_FactCrossMonthlyAverageCost]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[cross].FactCrossDailySales",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_FactCrossMonthlyAverageCost",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_FactCrossSales_for_Birst')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Process fact table (delete insert)",
+				"activities": [
+					{
+						"name": "usp_Birst_FactCrossSales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[cross].[usp_Birst_FactCrossSales]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[birst].FactCrossSales",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Birst_FactCrossSales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG_ftp",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DataLakeArchiveAndCleaning",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_STG_ftp",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "STG_merge_tables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_ftp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_STG_merge_tables",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "FactCrossDailySales",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossDailySales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "FactCrossDailySales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossMonthlyAverageCost",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossSales Birst",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossInventory Birst",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FactCrossMonthlyAverageCost",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossMonthlyAverageCost",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "FactCrossSales Birst",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossSales_for_Birst",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "DataLakeArchiveAndCleaning",
+						"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup\nand empty dailydata folder",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_DataLakeArchiveAndCleaning",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "FactCrossInventory Birst",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossInventory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Cross_STG_ftp')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_STG_merge_tables')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossDailySales')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossMonthlyAverageCost')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossSales_for_Birst')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_DataLakeArchiveAndCleaning')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossInventory')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_STG_ftp')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server to datalake",
+				"activities": [
+					{
+						"name": "Ftp_purordwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_bomwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/PURORDWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Purordwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Purordwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_bomwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_recdwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/BOMWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Bomwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Bomwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_custdscwf_to_datalake",
+						"description": "Download files from ftp site to datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_purordwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/CUSTDSCWF-20181102170417.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Custdscwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Custdscwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_masterwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_custdscwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/MASTERWF-20181109170308.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Masterwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Masterwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_recdwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_retsohwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/RECDWF-20181112170238.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Recdwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Recdwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_stockwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_masterwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/STOCKWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Stockwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Stockwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_stkintwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_stockwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/STKINTWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Stkintwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Stkintwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_slsordwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_stkintwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/SLSORDWF-20181026171220.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Slsordwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Slsordwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_saleswf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Ftp_slsordwf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "CIM/prod/inbound/cross/SALESWF-20181113172037.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "crossdata/dailydata/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Saleswf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Saleswf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Ftp_retsohwf_to_datalake",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "FileSystemSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Retsohwf_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Retsohwf_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Ftp_saleswf_to_datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_STG_merge_tables')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Pull daily files from FTP server and update tables in Azure SQL DW",
+				"activities": [
+					{
+						"name": "Copy_bomwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/BOMWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[bomwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.bomwf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"ComponentProductCode": "ComponentProductCode",
+									"Prop_3": "Prop_3",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Bomwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Bomwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_custdscwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "bomwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/CUSTDSCWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[custdscwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[custdscwf_import];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"CustomerNumber": "CustomerNumber",
+									"CustomerName": "CustomerName",
+									"SalesmanCode": "SalesmanCode",
+									"SalesmanName": "SalesmanName",
+									"SalesGroup": "SalesGroup",
+									"SalesGroupName": "SalesGroupName",
+									"Channel": "Channel",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Custdscwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Custdscwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_masterwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/MASTERWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[masterwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[masterwf_import];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"Prop_2": "Prop_2",
+									"Prop_3": "Prop_3",
+									"Prop_4": "Prop_4",
+									"ProductDescription": "ProductDescription",
+									"Prop_6": "Prop_6",
+									"Prop_7": "Prop_7",
+									"CurrentAverageCost": "CurrentAverageCost",
+									"Prop_9": "Prop_9",
+									"Prop_10": "Prop_10",
+									"Prop_11": "Prop_11",
+									"Prop_12": "Prop_12",
+									"Prop_13": "Prop_13",
+									"Prop_14": "Prop_14",
+									"Prop_15": "Prop_15",
+									"TotalModelStockQty": "TotalModelStockQty",
+									"Prop_17": "Prop_17",
+									"Prop_18": "Prop_18",
+									"Prop_19": "Prop_19",
+									"StockCategory": "StockCategory",
+									"SalesStockStatus": "SalesStockStatus",
+									"Prop_22": "Prop_22",
+									"Prop_23": "Prop_23",
+									"RecommendedWholesalesSellingPrice": "RecommendedWholesalesSellingPrice",
+									"RecommendedRetailSellingPrice": "RecommendedRetailSellingPrice",
+									"Prop_26": "Prop_26",
+									"GroupCodeAndDescription": "GroupCodeAndDescription",
+									"PatternCodeAndDescription": "PatternCodeAndDescription",
+									"ItemCodeAndDescription": "ItemCodeAndDescription",
+									"Prop_30": "Prop_30",
+									"Prop_31": "Prop_31",
+									"AuProductCode": "AuProductCode",
+									"SupplierCode": "SupplierCode",
+									"BarCode": "BarCode",
+									"Prop_35": "Prop_35",
+									"Prop_36": "Prop_36",
+									"Prop_37": "Prop_37",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Masterwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Masterwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_purordwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "custdscwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/PURORDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[purordwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_cross].[purordwf_import];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"PONumber": "PONumber",
+									"Prop_3": "Prop_3",
+									"OrderDate": "OrderDate",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"OrderQty": "OrderQty",
+									"SupplierCode": "SupplierCode",
+									"Prop_8": "Prop_8",
+									"Prop_9": "Prop_9",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Purordwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Purordwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_recdwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/RECDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[recdwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.recdwf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"QtyReceived": "QtyReceived",
+									"Prop_3": "Prop_3",
+									"InvoiceNumber": "InvoiceNumber",
+									"Prop_5": "Prop_5",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Recdwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Recdwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_saleswf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/SALESWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[saleswf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.saleswf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"RetailAccountNumber": "RetailAccountNumber",
+									"Prop_3": "Prop_3",
+									"SalesQtyRetail": "SalesQtyRetail",
+									"SalesValueRetail": "SalesValueRetail",
+									"AuProductCode": "AuProductCode",
+									"Prop_7": "Prop_7",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Saleswf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Saleswf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_slsordwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "saleswf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/SLSORDWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[slsordwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.slsordwf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"OrderNumber": "OrderNumber",
+									"DatePlaced": "DatePlaced",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"OrderQty": "OrderQty",
+									"CustomerAccountNumber": "CustomerAccountNumber",
+									"AuProductCode": "AuProductCode",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Slsordwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Slsordwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_stkintwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "recdwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/STKINTWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[stkintwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.stkintwf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"AIProductCode": "AIProductCode",
+									"PONumber": "PONumber",
+									"OrderDate": "OrderDate",
+									"ExpectedDeliveryDate": "ExpectedDeliveryDate",
+									"QtyOutstanding": "QtyOutstanding",
+									"SupplierProductCode": "SupplierProductCode",
+									"CustomerPONumber": "CustomerPONumber",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Stkintwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Stkintwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_stockwf_to_sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "slsordwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "crossdata/dailydata/STOCKWF-20180907171742.TXT"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_cross].[stockwf]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.stockwf_import;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"SupplierProductCode": "SupplierProductCode",
+									"WarehouseStockQty": "WarehouseStockQty",
+									"QtyForPO": "QtyForPO",
+									"Prop_4": "Prop_4",
+									"Prop_5": "Prop_5",
+									"Prop_6": "Prop_6",
+									"Prop_7": "Prop_7",
+									"Prop_8": "Prop_8",
+									"Prop_9": "Prop_9",
+									"AuProductCode": "AuProductCode",
+									"Prop_11": "Prop_11",
+									"Prop_12": "Prop_12",
+									"StockQtyOutlets": "StockQtyOutlets",
+									"StockQtyConcessions": "StockQtyConcessions",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Stockwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Stockwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy_retsohwf_to_sqldw",
+						"description": "",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table stg_cross.retsohwf_import_v2;",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DivisionCode": "DivisionCode",
+									"ProductCode": "ProductCode",
+									"ProductDescription": "ProductDescription",
+									"LocationCode": "LocationCode",
+									"LocationType": "LocationType",
+									"LocationBranch": "LocationBranch",
+									"LocationDescription": "LocationDescription",
+									"Date": "Date",
+									"StockOnHand": "StockOnHand",
+									"StockOnHand_Multiplied_By_CurrentCost": "StockOnHand_Multiplied_By_CurrentCost",
+									"ProductGroup": "ProductGroup",
+									"ProductPattern": "ProductPattern",
+									"ExternalLocation": "ExternalLocation",
+									"BarCode": "BarCode",
+									"Department": "Department",
+									"filler1": "filler1",
+									"filler2": "filler2",
+									"DateStamp": "DateStamp"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Cross_Retsohwf_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Cross_Retsohwf_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "retsohwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_retsohwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[retsohwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "recdwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_recdwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[recdwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "bomwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_bomwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[bomwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "purordwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_purordwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[purordwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "custdscwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_custdscwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[custdscwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "masterwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_masterwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[masterwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "stockwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_stockwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[stockwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "stkintwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_stkintwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[stkintwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "slsordwf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_slsordwf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[slsordwf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "saleswf_stage",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy_saleswf_to_sqldw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[saleswf_merge_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "masterwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "purordwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "stockwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "retsohwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "stkintwf_stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/FISKARS_AX_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "from FTP to DL",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "FISKARS_AX_from_FTP_to_DL",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "from DL to DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "from FTP to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "FISKARS_AX_from_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Fiskars AX"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/FISKARS_AX_from_FTP_to_DL')]",
+				"[concat(variables('factoryId'), '/pipelines/FISKARS_AX_from_DL_to_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/FISKARS_AX_from_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_X_FISKARS_AX",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_supply_chain].[usp_X_FISKARS_AX]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"wildcardFileName": "onhand*.csv",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_supply_chain].[X_FISKARS_AX_import];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "MATNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "MATNR_2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "LocationID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Quantity_UOM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Value",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "Prop_8",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "Description",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "X_FISKARS_AX_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_FISKARS_AX_DW",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Fiskars AX"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/FISKARS_AX_from_FTP_to_DL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from FTP to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Delete dailyfiles",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "onhand_*.csv",
+									"useBinaryTransfer": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".csv"
+								}
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": true
+						},
+						"inputs": [
+							{
+								"referenceName": "X_FISKARS_AX_FTP_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_FISKARS_AX_DL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy dailydata to history folder",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"wildcardFileName": "*.csv",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".csv"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "X_FISKARS_AX_dailydata_DL_folder",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "X_FISKARS_AX_dailydatabackup_DL_folder",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Delete dailyfiles",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Copy dailydata to history folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "X_FISKARS_AX_dailydata_DL_folder",
+								"type": "DatasetReference"
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": false,
+								"wildcardFileName": "*"
+							}
+						}
+					}
+				],
+				"folder": {
+					"name": "Fiskars AX"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/HFM_Reconciliation_from_DL_to_STG')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "0A_HFM_ACT_FACTS",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "0_MANUAL_ACT_ADJ",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_bpm].[0A_HFM_ACT_FACTS]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "System",
+											"type": "String"
+										},
+										"sink": {
+											"name": "System",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Period",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM Entity Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET SALES EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSalesExt",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET SALES ADJ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSalesAdj",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "0A_HFM_ACT_FACTS_DL",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "0A_HFM_ACT_FACTS_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "0_MANUAL_ACT_ADJ",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "ups_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_bpm].[0_MANUAL_ACT_ADJ]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "System",
+											"type": "String"
+										},
+										"sink": {
+											"name": "System",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Period",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM Entity Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local Product Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GROSS SALES",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GrossSales",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET INV SALES",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetInvSales",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET SALES",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSales",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STOCK VALUE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StockValue",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QUANTITY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "0_MANUAL_ACT_ADJ_DL",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "0_MANUAL_ACT_ADJ_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "ups_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "0E_HFM_EST_BUD_FACTS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "0E_HFM_EST_BUD_FACTS",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "0A_HFM_ACT_FACTS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_bpm].[0E_HFM_EST_BUD_FACTS];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "System",
+											"type": "String"
+										},
+										"sink": {
+											"name": "System",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Scenario",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Scenario",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Version",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Version",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Period",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM Entity Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFMEntityCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET SALES EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSalesEXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NET SALES ADJ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSalesADJ",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "0E_HFM_EST_BUD_FACTS_DL",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "0E_HFM_EST_BUD_FACTS_DW",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/OtherSources ArchivedSystems_from_DL_to_STG')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get FileName list",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "truncate stage table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "OtherSources_ArchivedSystems_folder_DL",
+								"type": "DatasetReference"
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "ForEach FileName",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get FileName list",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get FileName list').output.childItems",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "from DL to STG",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": false,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											}
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "BIDATA_PROD_BlobStorage",
+												"type": "LinkedServiceReference"
+											},
+											"path": "temppolybasecontainer"
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 1
+													},
+													"sink": {
+														"name": "Local product code",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 2
+													},
+													"sink": {
+														"name": "Quantity",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 3
+													},
+													"sink": {
+														"name": "Gross Sales",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 4
+													},
+													"sink": {
+														"name": "Net Sales",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 5
+													},
+													"sink": {
+														"name": "Standard unit cost",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 6
+													},
+													"sink": {
+														"name": "Local customer code",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 7
+													},
+													"sink": {
+														"name": "Destination country",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 8
+													},
+													"sink": {
+														"name": "Destination channel",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 9
+													},
+													"sink": {
+														"name": "HFM entity code",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 10
+													},
+													"sink": {
+														"name": "Period",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "OtherSources_ArchivedSystems_filename_DL",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "OtherSources_ArchivedSystems_folder_DW",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "update SourceFileName to table",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "from DL to STG",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[UpdateSourceFileNametoTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_other_sources",
+												"type": "String"
+											},
+											"SourceFileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"TableName": {
+												"value": "OtherSourcesArchivedSystems",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "truncate stage table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_other_sources",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "OtherSourcesArchivedSystems",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Other Sources"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/OtherSources_Forecast_Cost')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get FS FileName list",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "truncate stage table forecasts",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "OtherSourcesForecastFolder_DL",
+								"type": "DatasetReference"
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "ForEach Forecast",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get FS FileName list",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get FS FileName list').output.childItems",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "from DL to STG",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": false,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											}
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "BIDATA_PROD_BlobStorage",
+												"type": "LinkedServiceReference"
+											},
+											"path": "temppolybasecontainer"
+										},
+										"enableSkipIncompatibleRow": true,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 1
+													},
+													"sink": {
+														"name": "ForecastVersion",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 2
+													},
+													"sink": {
+														"name": "Period",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 3
+													},
+													"sink": {
+														"name": "LocalProductCode",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 4
+													},
+													"sink": {
+														"name": "ForecastQuantity",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 5
+													},
+													"sink": {
+														"name": "ForecastNetInvSales",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 6
+													},
+													"sink": {
+														"name": "PlanningCustomerCode",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 7
+													},
+													"sink": {
+														"name": "HFMEntityCode",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "OtherSourcesForecast_DL",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "OtherSourcesForecast_DW",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "update SourceFileName to table",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "from DL to STG",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[UpdateSourceFileNametoTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_other_sources",
+												"type": "String"
+											},
+											"SourceFileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"TableName": {
+												"value": "OtherSourcesFct",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "truncate stage table forecasts",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_other_sources",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "OtherSourcesFct",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "truncate stage table costs",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ForEach Forecast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_other_sources",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "OtherSourcesFctCosts",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get FC FileName list",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "truncate stage table costs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "OtherSourcesCostsFolder_DL",
+								"type": "DatasetReference"
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "ForEach Costs",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get FC FileName list",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get FC FileName list').output.childItems",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Costs from DL to STG",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": false,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											}
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "BIDATA_PROD_BlobStorage",
+												"type": "LinkedServiceReference"
+											},
+											"path": "temppolybasecontainer"
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 1
+													},
+													"sink": {
+														"name": "Period",
+														"type": "Int32"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 2
+													},
+													"sink": {
+														"name": "LocalProductCode",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 3
+													},
+													"sink": {
+														"name": "StandardUnitCost",
+														"type": "Decimal"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 4
+													},
+													"sink": {
+														"name": "HFMEntityCode",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "OtherSourcesCosts_DL",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "OtherSourcesCosts_DW",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "update SourceFileName to table_copy1",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Costs from DL to STG",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[UpdateSourceFileNametoTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_other_sources",
+												"type": "String"
+											},
+											"SourceFileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"TableName": {
+												"value": "OtherSourcesFctCosts",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "Other Sources"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/OtherSources_RUS_KOR_CHN')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Russia",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_other_sources].[OtherSourcesFiskarsRussia];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "Local product code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Gross Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "Net Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Standard unit cost",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Local customer code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Destination country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "Destination channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "HFM entity code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "OtherSources_Russia_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "OtherSources_Russia_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Korea",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_other_sources].[OtherSourcesKorea];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "Local product code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Gross Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "Net Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Standard unit cost",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Local customer code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Destination country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "Destination channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "HFM entity code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "OtherSources_Korea_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "OtherSources_Korea_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Hong Kong",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_other_sources].[OtherSourcesFiskarsHongKong];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "Local product code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Gross Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "Net Sales",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Standard unit cost",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Local customer code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Destination country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "Destination channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "HFM entity code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "OtherSources_HongKong_DL_out",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "OtherSources_HongKong_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Russia",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Korea",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Hong Kong",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Other Sources"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		}
+	]
+}
