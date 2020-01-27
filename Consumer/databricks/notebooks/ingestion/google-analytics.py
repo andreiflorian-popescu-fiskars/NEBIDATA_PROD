@@ -1,6 +1,4 @@
 # Databricks notebook source
-import datetime, calendar
-
 from pyspark.sql.types import StructField, StructType, StringType
 import pyspark.sql.functions as f
 
@@ -13,17 +11,9 @@ from retrying import retry
 
 # COMMAND ----------
 
-def get_runtime_parameters():
-    for parameter_name in ["YEAR", "MONTH"]:
-        dbutils.widgets.text(parameter_name, "")
+# MAGIC %run ../common
 
-    ARGS = {
-        "YEAR": int(dbutils.widgets.get("YEAR")),
-        "MONTH": int(dbutils.widgets.get("MONTH")),
-    }
-    
-    print("Got runtime parameters", ARGS)
-    return ARGS
+# COMMAND ----------
 
 ARGS = get_runtime_parameters()
 
@@ -39,20 +29,6 @@ def initialize_analyticsreporting(authentication):
     scopes = ['https://www.googleapis.com/auth/analytics.readonly']
     credentials = ServiceAccountCredentials.from_json_keyfile_dict(authentication, scopes)
     return build('analyticsreporting', 'v4', credentials=credentials)
-
-# COMMAND ----------
-
-# Helper functions
-def get_date_to_process(ARGS):
-    return datetime.date(year=ARGS["YEAR"], month=ARGS["MONTH"], day=ARGS["DAY"])
-
-def format_datetime(dtime):
-    """
-    Return datetime object as an "YYYY-MM-DD" string.
-    """
-    return dtime.strftime("%Y-%m-%d")
-
-assert format_datetime(get_date_to_process({"YEAR": 2019, "MONTH": 1, "DAY": 2})) == "2019-01-02"
 
 # COMMAND ----------
 
@@ -228,23 +204,6 @@ def ingest_ga_reporting_data(authentication, view_id, site_type, start_date, end
 
 # COMMAND ----------
 
-def make_path(paths, ARGS):
-    """
-    Construct path to Datalake storage Gen1
-    """
-    assert isinstance(paths, list) and len(paths) > 1
-    assert set(ARGS.keys()) == set(["YEAR", "MONTH"])
-    
-    for path in paths:
-        assert isinstance(path, str)
-    
-    return 'dbfs:/mnt/root/consumerinsight/%s/%04s/%02d/' % ("/".join(paths), ARGS['YEAR'], ARGS['MONTH'])
-        
-assert make_path(['a', 'b', 'c'], {"YEAR": 2019, "MONTH": 1}) == 'dbfs:/mnt/root/consumerinsight/a/b/c/2019/01/'
-assert make_path(['a', 'b'], {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/consumerinsight/a/b/2019/11/'
-
-# COMMAND ----------
-
 # See https://analytics.google.com/analytics/web/#/report-home/a114447865w170295041p176166230
   
 views_to_fetch = [
@@ -299,9 +258,10 @@ views_to_fetch = [
 #    https://developers.google.com/analytics/devguides/reporting/core/v3/reference#startDate
 #    IE., this can be in the future.
 
-# Set start-date first day of given month. end-date = last day of given month
-start_dtime = datetime.datetime(year=ARGS['YEAR'], month=ARGS['MONTH'], day=1, hour=0, minute=0, second=0)
-end_dtime = start_dtime.replace(day=calendar.monthrange(year=ARGS['YEAR'], month=ARGS['MONTH'])[1], hour=23, minute=59, second=59)
+# Get beginning and end of month as datetime:s
+start_dtime, end_dtime = get_month_start_and_end_datetimes(year = ARGS["YEAR"], month = ARGS["MONTH"])
+
+# COMMAND ----------
 
 # Account authenticated for the accessing the views with authentication key
 authentication = {
@@ -345,4 +305,5 @@ for view in views_to_fetch:
     df.coalesce(1).write.mode("overwrite").parquet(output_path)
 
 # COMMAND ----------
+
 
