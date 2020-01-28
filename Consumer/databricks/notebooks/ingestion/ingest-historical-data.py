@@ -69,7 +69,7 @@ def run_with_retry(path, timeout_seconds, arguments = {}, max_retries = 5):
   num_retries = 0
   while True:
     try:
-        return dbutils.notebook.run(notebook, timeout, args)
+        return dbutils.notebook.run(path, timeout_seconds, arguments)
     except Exception as e:
         if num_retries > max_retries:
             raise e
