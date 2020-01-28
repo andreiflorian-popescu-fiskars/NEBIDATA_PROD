@@ -244,7 +244,7 @@ def create_ads_raw_spark_df(account_id, date_params, fetch_function, column_sche
     start_date = start_dtime.date()
     end_date = end_dtime.date()
     
-    print(" * Querying campaign level data for period %s ... %s" % (start_date, end_date))
+    print(" * Querying data for period %s ... %s" % (start_date, end_date))
 
     print(" * Querying data into python array of dicts ...")
     ads_client = get_ads_client(account['account_id'])

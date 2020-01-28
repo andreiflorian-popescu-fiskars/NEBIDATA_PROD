@@ -61,15 +61,31 @@ assert len(get_year_month_pairs(start_year = 2018, start_month = 2, last_year = 
 
 # COMMAND ----------
 
+def run_with_retry(path, timeout_seconds, arguments = {}, max_retries = 5):
+  """
+  Copy pasted from (with slight changes) from 
+    https://docs.databricks.com/notebooks/notebook-workflows.html
+  """
+  num_retries = 0
+  while True:
+    try:
+        return dbutils.notebook.run(notebook, timeout, args)
+    except Exception as e:
+        if num_retries > max_retries:
+            raise e
+        else:
+            print "Retrying error", e
+            num_retries += 1
+
 def do_run(year, month, notebook_path):
     """
     Run given notebook with given {"YEAR": ..., "MONTH": ...} parameters
     """
     args = {"YEAR": str(year), "MONTH": str(month)}
     print(" * Ingesting for args = %s ..." % args)
-    result = dbutils.notebook.run(path = notebook_path, 
-                                  timeout_seconds = 60 * 60, 
-                                  arguments = args)
+    result = run_with_retry(path = notebook_path, 
+                            timeout_seconds = 60 * 60, 
+                            arguments = args)
     print("   Notebook result %s " % result)
 
 # COMMAND ----------
