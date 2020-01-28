@@ -74,7 +74,7 @@ def run_with_retry(path, timeout_seconds, arguments = {}, max_retries = 5):
         if num_retries > max_retries:
             raise e
         else:
-            print "Retrying error", e
+            print("Retrying error", e)
             num_retries += 1
 
 def do_run(year, month, notebook_path):
