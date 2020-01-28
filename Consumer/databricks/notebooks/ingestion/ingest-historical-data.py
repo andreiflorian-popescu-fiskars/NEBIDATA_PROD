@@ -1,6 +1,36 @@
 # Databricks notebook source
-# Ingest all historical data from Google Analytics
-# This should be run if eg. the schema changes.
+# Helper notebook to fetch historical data by launching a given notebook with
+# {"YEAR": ..., "MONTH": ...} parameters ranging from a start-date up till 
+# today's date.
+#
+# Run this when ingestion process changes (or a new ingestion process is added).
+#
+# Note that ingesting all historical data may take time. Thus it may be best to
+# run this as a Databricks Job.
+
+# COMMAND ----------
+
+dbutils.widgets.text("SOURCE", "")
+source = dbutils.widgets.get("SOURCE")
+assert source in ["Google-Analytics", "Google-Ads"]
+
+# COMMAND ----------
+
+# Determine when data starts. This depends on data source.
+
+if source == "Google-Analytics":
+    START_MONTH = 5
+    START_YEAR = 2018
+    NOTEBOOK_PATH = "/Shared/branches/master/ingestion/google-analytics"
+
+elif source == "Google-Ads":
+    # From the Google Ads portal one can see that the first ads are from Q3 of 2007
+    START_MONTH = 4
+    START_YEAR = 2007
+    NOTEBOOK_PATH = "/Shared/branches/master/ingestion/google-ads/google-ads-ingestion"
+    
+else:
+    raise Exception("Unknown source: %s " % source)
 
 # COMMAND ----------
 
@@ -32,9 +62,14 @@ assert len(get_year_month_pairs(start_year = 2018, start_month = 2, last_year = 
 # COMMAND ----------
 
 def do_run(year, month, notebook_path):
+    """
+    Run given notebook with given {"YEAR": ..., "MONTH": ...} parameters
+    """
     args = {"YEAR": str(year), "MONTH": str(month)}
     print(" * Ingesting for args = %s ..." % args)
-    result = dbutils.notebook.run(notebook_path, 60 * 10, args)
+    result = dbutils.notebook.run(path = notebook_path, 
+                                  timeout_seconds = 60 * 60, 
+                                  arguments = args)
     print("   Notebook result %s " % result)
 
 # COMMAND ----------
@@ -48,16 +83,16 @@ def ingest_historical_data(start_year, start_month, notebook_path):
 
     print("Ingesting data for (year, month)-pairs :", year_month_pairs)
 
-    for (year, month) in year_month_pairs:
+    for year, month in year_month_pairs:
         do_run(year, month, notebook_path)
     
     print("Done")
 
 # COMMAND ----------
 
-NOTEBOOK_PATH = "/Shared/branches/master/ingestion/google-analytics"
-
-ingest_historical_data(start_year = 2018, start_month = 5, notebook_path = NOTEBOOK_PATH)
+ingest_historical_data(start_year = START_YEAR, 
+                       start_month = START_MONTH, 
+                       notebook_path = NOTEBOOK_PATH)
 
 # COMMAND ----------
 

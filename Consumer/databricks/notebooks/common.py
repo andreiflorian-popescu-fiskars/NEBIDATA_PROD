@@ -7,12 +7,12 @@ def get_runtime_parameters():
 
     ARGS = {
         "YEAR": int(dbutils.widgets.get("YEAR")),
-        "MONTH": int(dbutils.widgets.get("MONTH")),
+        "MONTH": int(dbutils.widgets.get("MONTH"))
     }
-    
+
     assert ARGS["YEAR"] > 2000 
     assert 1 <= ARGS["MONTH"] and ARGS["MONTH"] <= 12
-    
+
     print("Got runtime parameters", ARGS)
     return ARGS
 
@@ -70,14 +70,35 @@ def make_azure_path(file_area, tablename, date_params):
     Construct path to Datalake storage Gen1
     """ 
     assert file_area in set(["raw", "gold", "presentation"])
+    # If tablename is created as an f-expression f"foo{variable}" there should 
+    # be no brackets left in the result
+    assert '{' not in tablename and '}' not in tablename
     
-    # Only support for creating paths with no history (ie., no 
-    # YYYY/MM/DD, nor YYYY/MM style paths)
-    assert date_params == {}
+    path_components = ['dbfs:/mnt/root/consumerinsight', 'prod-%s' % file_area, tablename]
+ 
+    if date_params.keys() == set():
+        # no versioning of data in data lake
+        pass
+    elif date_params.keys() == set(['year', 'month']):
+        # storage each month's data in its separate subdirectory
+        path_components += ["%02d" % date_params['year'], "%02d" % date_params['month']]
+    else: 
+        raise Exception("Unsupported date_params " + str(data_params))
     
-    return 'dbfs:/mnt/root/consumerinsight/prod-%s/%s' % (file_area, tablename)
+    return "/".join(path_components)
         
-assert make_azure_path(file_area = "raw", tablename = "contact", date_params = {}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact'    
+assert make_azure_path(file_area = "raw", 
+                       tablename = "contact", 
+                       date_params = {}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact'   
+assert make_azure_path(file_area = "presentation", 
+                       tablename = "contact", 
+                       date_params = {"year": 2019, "month": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-presentation/contact/2019/11'
+assert make_azure_path(file_area = "raw", 
+                       tablename = "contact", 
+                       date_params = {"year": 2019, "month": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact/2019/11'   
+assert make_azure_path(file_area = "gold", 
+                       tablename = "contact", 
+                       date_params = {"year": 2019, "month": 1}) == 'dbfs:/mnt/root/consumerinsight/prod-gold/contact/2019/01'
 
 # COMMAND ----------
 
@@ -92,4 +113,66 @@ def write_to_gold(df, tablename):
 
 # COMMAND ----------
 
+def write_to_raw(df, tablename, date_params):
+    """
+    Write spark dataframe `df` to the `RAW` datalake area
+    """
+    write_parquet(df, make_azure_path(file_area = "raw", tablename = tablename, date_params = date_params))
 
+# COMMAND ----------
+
+def print_error(f):
+    """
+    Convenience python decorator that ensures that a function's exceptions are printed.
+
+    This is particularly useful with the retry library. Use for example as:
+
+    @retry(wait_exponential_multiplier = 1 * 1000, 
+           wait_exponential_max = 10 * 1000, 
+           stop_max_attempt_number = 3)
+    @print_error
+    def f(x):
+        print("Entering f")
+        if x < 2:
+            raise Exception("booh")
+        else:
+            return x+1
+
+    f(1)
+    """
+    def wrapped_f(*args, **kwargs):
+        try:
+            return f(*args, **kwargs)
+        except Exception as e:
+            print(e)
+            raise e
+    return wrapped_f
+
+# COMMAND ----------
+
+def make_spark_df(array_of_dicts, column_names):
+    """
+    Convert an array of dicts (eg. [{"a": "1"}, {"a": "123"}]) into a Spark data frame.
+    All values are required to be strings.
+    
+    `column_names`: list of column names. If `array_of_dicts` has zero entries, this list
+    specifies the columns in the output data frame. When `array_of_dicts` has entries, 
+    the column order is specified by `column_names`.
+    """
+    from pyspark.sql.types import StructField, StructType, StringType
+    import pyspark.sql.functions as f
+        
+    # validate `array_of_dicts`: Values for all columns in `column_names` should be listed
+    # for each row, and all values should be strings
+    column_names_set = set(column_names)
+    for entry in array_of_dicts:
+        assert set(entry.keys()) == column_names_set, (set(entry.keys()), column_names_set)
+        assert all([isinstance(x, str) for x in entry.values()])
+
+    schema = list(map(lambda col_name: StructField(col_name, StringType(), True), list(column_names)))
+    return sqlContext.createDataFrame(array_of_dicts, StructType(schema))
+  
+assert make_spark_df([], ["a", "b", "c"]).count() == 0
+assert make_spark_df([], ["a", "b", "c"]).columns == ["a", "b", "c"]
+assert make_spark_df([{"a": "123"}, {"a": "23"}], ["a"]).count() == 2
+assert make_spark_df([{"a": "123"}, {"a": "23"}], ["a"]).columns == ["a"]
