@@ -71,6 +71,9 @@ def run_with_retry(path, timeout_seconds, arguments = {}, max_retries = 5):
     try:
         return dbutils.notebook.run(path, timeout_seconds, arguments)
     except Exception as e:
+        # Do not retry if quota is exceeded
+        if "RateExceededError.RATE_EXCEEDED" in str(e):
+            raise e
         if num_retries > max_retries:
             raise e
         else:
