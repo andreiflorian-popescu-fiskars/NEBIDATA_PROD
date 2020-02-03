@@ -306,4 +306,3 @@ for view in views_to_fetch:
 
 # COMMAND ----------
 
-

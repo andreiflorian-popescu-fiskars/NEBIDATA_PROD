@@ -28,6 +28,48 @@ assert format_datetime(datetime.datetime(2019, 1, 2)) == "2019-01-02"
 
 # COMMAND ----------
 
+def log(*msgs):
+    """
+    Simple logger
+    """
+    import datetime, pytz
+    
+    d = datetime.datetime.now()
+    timestamp = d.astimezone(pytz.timezone("Europe/Helsinki")).strftime("%Y-%m-%d %X")
+    print(timestamp + " :", msgs)
+
+# COMMAND ----------
+
+def get_year_month_pairs(start_year, start_month, last_year, last_month):
+    """
+    Return list of (year, month)-pairs between two given ranges (inclusive)
+    
+    This is particularly useful when determining which months to ingest 
+    when loading historical data. 
+    """
+    assert start_month in range(1, 12+1) and last_month in range(1, 12+1)
+    
+    current_year, current_month = start_year, start_month
+    
+    res = []
+    while (current_year, current_month) <= (last_year, last_month):
+        res += [(current_year, current_month)]
+
+        # advance by one month
+        current_month += 1
+        if current_month > 12:
+            current_year += 1
+            current_month = 1
+
+    return res
+  
+assert get_year_month_pairs(start_year = 2018, start_month = 5, last_year = 2018, last_month = 5) == [(2018, 5)]
+assert get_year_month_pairs(start_year = 2018, start_month = 5, last_year = 2018, last_month = 6) == [(2018, 5), (2018, 6)]
+assert get_year_month_pairs(start_year = 2018, start_month = 12, last_year = 2019, last_month = 2) == [(2018, 12), (2019, 1), (2019, 2)]
+assert len(get_year_month_pairs(start_year = 2018, start_month = 2, last_year = 2019, last_month = 2)) == 13
+
+# COMMAND ----------
+
 def get_month_start_and_end_datetimes(year, month):
     """
     For a given (year, month) return datetimes for beginning of month (00:00:00 of 1:st day) and
@@ -65,7 +107,7 @@ assert make_path(['a', 'b'], {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/con
 
 # COMMAND ----------
 
-def make_azure_path(file_area, tablename, date_params):
+def make_azure_path(file_area, tablename, args):
     """
     Construct path to Datalake storage Gen1
     """ 
@@ -76,29 +118,29 @@ def make_azure_path(file_area, tablename, date_params):
     
     path_components = ['dbfs:/mnt/root/consumerinsight', 'prod-%s' % file_area, tablename]
  
-    if date_params.keys() == set():
+    if args.keys() == set():
         # no versioning of data in data lake
         pass
-    elif date_params.keys() == set(['year', 'month']):
+    elif args.keys() == set(['YEAR', 'MONTH']):
         # storage each month's data in its separate subdirectory
-        path_components += ["%02d" % date_params['year'], "%02d" % date_params['month']]
+        path_components += ["%d" % args['YEAR'], "%02d" % args['MONTH']]
     else: 
-        raise Exception("Unsupported date_params " + str(data_params))
+        raise Exception("Unsupported date_params " + str(args))
     
     return "/".join(path_components)
         
 assert make_azure_path(file_area = "raw", 
                        tablename = "contact", 
-                       date_params = {}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact'   
+                       args = {}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact'   
 assert make_azure_path(file_area = "presentation", 
                        tablename = "contact", 
-                       date_params = {"year": 2019, "month": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-presentation/contact/2019/11'
+                       args = {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-presentation/contact/2019/11'
 assert make_azure_path(file_area = "raw", 
                        tablename = "contact", 
-                       date_params = {"year": 2019, "month": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact/2019/11'   
+                       args = {"YEAR": 2019, "MONTH": 11}) == 'dbfs:/mnt/root/consumerinsight/prod-raw/contact/2019/11'   
 assert make_azure_path(file_area = "gold", 
                        tablename = "contact", 
-                       date_params = {"year": 2019, "month": 1}) == 'dbfs:/mnt/root/consumerinsight/prod-gold/contact/2019/01'
+                       args = {"YEAR": 2019, "MONTH": 1}) == 'dbfs:/mnt/root/consumerinsight/prod-gold/contact/2019/01'
 
 # COMMAND ----------
 
@@ -109,15 +151,21 @@ def write_to_gold(df, tablename):
     """
     For now do not support tables in gold with a history
     """
-    write_parquet(df, make_azure_path(file_area = "gold", tablename = tablename, date_params = {}))
+    write_parquet(df, make_azure_path(file_area = "gold", tablename = tablename, args = {}))
 
 # COMMAND ----------
 
-def write_to_raw(df, tablename, date_params):
+def write_to_raw(df, tablename, args):
     """
     Write spark dataframe `df` to the `RAW` datalake area
     """
-    write_parquet(df, make_azure_path(file_area = "raw", tablename = tablename, date_params = date_params))
+    write_parquet(df, make_azure_path(file_area = "raw", tablename = tablename, args = args))
+    
+def read_from_raw(tablename, args):
+    """
+    Read spark dataframe from the `RAW` datalake area
+    """
+    return spark.read.parquet(make_azure_path(file_area = "raw", tablename = tablename, args = args))
 
 # COMMAND ----------
 

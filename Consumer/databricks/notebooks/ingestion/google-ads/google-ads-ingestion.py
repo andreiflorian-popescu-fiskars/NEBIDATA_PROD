@@ -270,55 +270,19 @@ def create_ads_raw_spark_df(account_id, date_params, fetch_function, column_sche
 
 # COMMAND ----------
 
-ACCOUNTS = [
-    {
-        "description": "iittala.com",
-        "region": "Denmark",
-        "account_id": "124-098-4273"
-    },
-    {
-        "description": "iittala.fi",
-        "region": "Finland",
-        "account_id": "871-934-6490"
-    },
-    {
-        "description": "iittala.com",
-        "region": "Germany",
-        "account_id": "209-228-5936"
-    },
-    {
-        "description": "iittala.com",
-        "region": "Netherlands",
-        "account_id": "356-937-5551"
-    },
-    {
-        "description": "Iittala.com",
-        "region": "Sweden",
-        "account_id": "585-480-5025"
-    },
-    {
-        "description": "iittala.com",
-        "region": "United Kingdom",
-        "account_id": "217-596-6236"
-    },
-    {
-        "description": "iittala & arabia - Design Center",
-        "region": "--",
-        "account_id": "949-280-6100"
-    }
-]
+# MAGIC %run ./google-ads-accounts
 
 # COMMAND ----------
 
-ARGS = get_runtime_parameters()
+args = get_runtime_parameters()
 
 # Note: In the future we will likely also pass in other parameters to the ARGS-parameter. 
 # Eg. run environment (test/prod/dev) and branch name. So, in the future date_params != ARGS.
-date_params = {"year": ARGS["YEAR"], "month": ARGS["MONTH"]}
+date_params = {"year": args["YEAR"], "month": args["MONTH"]}
 
 # COMMAND ----------
 
-for account in ACCOUNTS:
+for account in get_google_ads_accounts():
     print()
     print(" **** Fetching campaign level data for ", account, " *****")
     df = create_ads_raw_spark_df(account["account_id"],
@@ -326,11 +290,25 @@ for account in ACCOUNTS:
                                  fetch_function = fetch_campaign_level_data,
                                  column_schema = campaign_level_column_schema())
     
-    # TODO: Validate output schema
+    # validate schema of output data
+    assert set(df.dtypes) == set([
+        ('Campaign_ID', 'bigint'),
+        ('Campaign', 'string'),
+        ('Campaign_state', 'string'),
+        ('Clicks', 'bigint'),
+        ('Impressions', 'bigint'),
+        ('Conversions', 'double'),
+        ('Conv_rate', 'double'),
+        ('Avg_CPM_micros', 'bigint'),
+        ('Avg_CPC_micros', 'bigint'),
+        ('Cost_micros', 'bigint'),
+        ('query:account_id', 'string'),
+        ('query:start_date', 'date'),
+        ('query:end_date', 'date')
+    ])
     
     print(" Writing result to data lake ...")
-    write_to_raw(df, tablename = f'google-ads/campaigns/monthly-data/{account["account_id"]}', 
-                 date_params = date_params)
+    write_to_raw(df, tablename = f'google-ads/campaigns/monthly-data/{account["account_id"]}', args = args)
 
 print("Done")
 
@@ -413,7 +391,7 @@ _test_schema_relation()
 
 # COMMAND ----------
 
-for account in ACCOUNTS:
+for account in get_google_ads_accounts():
     print()
     print(" **** Fetching keyword level data for ", account, " *****")
     df = create_ads_raw_spark_df(account["account_id"],
@@ -421,11 +399,26 @@ for account in ACCOUNTS:
                                  fetch_function = fetch_keyword_level_data,
                                  column_schema = keyword_level_column_schema())
 
-    # TODO: Validate output schema
-
+    # Validate output schema
+    assert set(df.dtypes) == set([
+        ('Campaign_ID', 'bigint'), 
+        ('Campaign', 'string'), 
+        ('Campaign_state', 'string'),
+        ('Keyword', 'string'),
+        ('Clicks', 'bigint'),
+        ('Impressions', 'bigint'),
+        ('Conversions', 'double'),
+        ('Conv_rate', 'double'),
+        ('Avg_CPM_micros', 'bigint'),
+        ('Avg_CPC_micros', 'bigint'),
+        ('Cost_micros', 'bigint'),
+        ('query:account_id', 'string'),
+        ('query:start_date', 'date'),
+        ('query:end_date', 'date')
+    ])
+    
     print(" Writing result to data lake ...")
-    write_to_raw(df, tablename = f'google-ads/keywords/monthly-data/{account["account_id"]}', 
-                 date_params = date_params)
+    write_to_raw(df, tablename = f'google-ads/keywords/monthly-data/{account["account_id"]}', args = args)
 
 print("Done")
 
