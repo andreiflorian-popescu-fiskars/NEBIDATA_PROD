@@ -3,11 +3,6 @@
 
 # COMMAND ----------
 
-import datetime
-from google-ads.google-ads-accounts import get_google_ads_accounts
-
-# COMMAND ----------
-
 # MAGIC %run ../../common
 
 # COMMAND ----------
