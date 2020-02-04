@@ -147,11 +147,11 @@ assert make_azure_path(file_area = "gold",
 def write_parquet(df, output_path):
     df.coalesce(1).write.mode("overwrite").parquet(output_path)
     
-def write_to_gold(df, tablename):
+def write_to_gold(df, tablename, args):
     """
-    For now do not support tables in gold with a history
+    Write table to GOLD layer. 
     """
-    write_parquet(df, make_azure_path(file_area = "gold", tablename = tablename, args = {}))
+    write_parquet(df, make_azure_path(file_area = "gold", tablename = tablename, args = args))
 
 # COMMAND ----------
 

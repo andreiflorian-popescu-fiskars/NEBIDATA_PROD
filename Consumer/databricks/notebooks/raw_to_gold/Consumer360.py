@@ -785,19 +785,19 @@ display(df_store)
 
 # COMMAND ----------
 
-write_to_gold(df=consumer, tablename="MyIittala_contact")
+write_to_gold(df=consumer, tablename="MyIittala_contact", args={})
 
 # COMMAND ----------
 
-write_to_gold(df = df_rfm_joined4, tablename = "Consumer360_RFM")
+write_to_gold(df = df_rfm_joined4, tablename = "Consumer360_RFM", args={})
 
 # COMMAND ----------
 
-write_to_gold(df = df_basket2, tablename = "Consumer360_basket")
+write_to_gold(df = df_basket2, tablename = "Consumer360_basket", args={})
 
 # COMMAND ----------
 
-write_to_gold(df = df_store, tablename = "Consumer360_store")
+write_to_gold(df = df_store, tablename = "Consumer360_store", args={})
 
 # COMMAND ----------
 

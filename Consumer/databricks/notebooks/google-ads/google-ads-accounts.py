@@ -1,5 +1,4 @@
 # Databricks notebook source
-
 def get_google_ads_accounts():
     """
     Return all Google Ads accounts that should be ingested
