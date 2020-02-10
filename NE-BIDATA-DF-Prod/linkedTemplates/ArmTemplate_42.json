@@ -6,20 +6,319 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
-		},
-		"Cross_Bomwf_FTP_out_properties_typeProperties_fileName": {
-			"type": "string",
-			"defaultValue": "BOMWF*.TXT"
-		},
-		"Cross_Bomwf_FTP_out_properties_typeProperties_folderPath": {
-			"type": "string",
-			"defaultValue": "CIM/prod/inbound/cross"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSKU_H')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "SAP ECC MSKU Historyfiles from DL /SAP-ECC-Historyfiles -> DW",
+				"activities": [
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[MSKU_H];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Client_MANDT.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Client_MANDT_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material_MATNR.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material_MATNR_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant_WERKS.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant_WERKS_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Batch_CHARG.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Batch_CHARG_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Special Stock_SOBKZ.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Special_Stock_SOBKZ_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer_KUNNR.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_KUNNR_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Year cur.period_LFGJA.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Year_Cur_Period_LFGJA_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Current period_LFMON.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Current_Period_LFMON_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unrestricted_KULAB.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unrestricted_KULAB_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "In Qual. Insp._KUINS.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "In_Qual_Insp_KUINS_MSKUH",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_H_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_H_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[stg_SAP_ECC].[MARD]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_SAP_ECC_MSKU_H_HistoryLoad",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_SAP_ECC_MSKU_H_HistoryLoad",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSKU_H_HistoryLoad]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSLB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -6659,59 +6958,6 @@
 				"typeProperties": {
 					"schema": "mdm",
 					"table": "v_CIM_BusinessUnitHierarchy_Levels"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Bomwf_FTP_out')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FTP_IR_FISTP02_FISKARS_COM",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "FileShare",
-				"structure": [
-					{
-						"name": "Prop_0",
-						"type": "String"
-					},
-					{
-						"name": "Prop_1",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"format": {
-						"type": "TextFormat",
-						"columnDelimiter": "^",
-						"rowDelimiter": "",
-						"nullValue": "\\N",
-						"encodingName": null,
-						"treatEmptyAsNull": true,
-						"skipLineCount": 0,
-						"firstRowAsHeader": false
-					},
-					"fileName": "[parameters('Cross_Bomwf_FTP_out_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('Cross_Bomwf_FTP_out_properties_typeProperties_folderPath')]"
 				}
 			},
 			"dependsOn": []
