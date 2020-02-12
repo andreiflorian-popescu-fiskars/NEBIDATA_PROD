@@ -1,0 +1,1534 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/Pricat Main')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PRICAT_iPaaS_call",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PRICAT price calculation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PRICAT_iPaaS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Assortment PLC Dates from stg to DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PRICAT_iPaaS_call",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_PRICAT_Assortment_Dates_Jason_iPaaS_in]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Calculate Pricat table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Assortment PLC Dates from stg to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[PRICAT_Calculated_FULL]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PRICAT price calculation",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_Classification",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[Temp_PRICAT_Price]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_Classification",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy Control Table from DB to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[SAP_Classification_Calc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Creating Full Files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Calculate Pricat table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Pricat_to_Files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Calculate PriCat Delta table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Creating Full Files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[Product_Catalog_Cal_Delta]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Creating_Delta_Files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Calculate PriCat Delta table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Pricat_to_Files_Delta",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "Copy Control Table from DB to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [customer_datashare].[Product_Catalog_Control]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Customer",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesOrganization",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SalesOrganization",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DistributionChannel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DistributionChannel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Language",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Language",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "International Article Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "International Article Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Category of International Article Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Category of International Article Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RRP Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RRP Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Pricing unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Pricing unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Base Unit of Measure",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Base Unit of Measure",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product hierarchy",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product hierarchy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Cross-Plant Material Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Cross-Plant Material Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Size/dimensions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Size/dimensions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross Weight",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Gross Weight",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Net Weight",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Net Weight",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Weight Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Weight Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Volume",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Volume",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Volume unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Volume unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Stratergic Business Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Stratergic Business Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery Plant",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery Plant",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Country of origin",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Country of origin",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Comm./imp. code no.",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Comm./imp. code no.",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Collection Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Collection Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Actual Color",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Actual Color",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Size Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Size Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Size Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Size Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Color Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Color Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Color Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Color Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Ramp-up date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Ramp-up date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery start date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery start date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Ramp-down date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Ramp-down date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delist date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delist date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Minimum order quantity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Minimum order quantity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image filename",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image filename",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image filetype",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image filetype",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image File Size",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image File Size",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image facing",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image facing",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image angle",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image angle",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Deleted",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Deleted",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Valid",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Valid",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Full File name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Full File name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delta File Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delta File Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "E-Mail",
+											"type": "String"
+										},
+										"sink": {
+											"name": "E-Mail",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "File Fetch Date",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "File Fetch Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Fetch ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Fetch ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "File Fetch name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "File Fetch name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "PRICAT_Control_Table_DB",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "PRICAT_Control_Table_DW",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Pricat_to_Files')]",
+				"[concat(variables('factoryId'), '/datasets/PRICAT_Control_Table_DB')]",
+				"[concat(variables('factoryId'), '/datasets/PRICAT_Control_Table_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Pricat_to_Files')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values_from Control_Table",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select distinct customer, SalesOrganization, DistributionChannel, FileFetchName as [Filename]\nFROM [customer_datashare].[PRICAT_Calculated]\nwhere TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\norder by customer,SalesOrganization,DistributionChannel"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference"
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values_from Control_Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values_from Control_Table').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "Updating_File_Name_to_Control_Table",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[SAP_ECC].[Product_Catalog_Control_Update_FileName_FULL]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Updating_File_Name_to_Control_Table_REPORTINGDEV",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_FileName_FULL]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "REPORTINGDEV",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Making_the_Individual_Files_for_PRICAT",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_ControlCalculation_FULL_Files]",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().customer}",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().SalesOrganization}",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().DistributionChannel}",
+														"type": "Expression"
+													}
+												}
+											},
+											"queryTimeout": "02:00:00"
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"quoteAllText": true
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "CDS_DW_Out",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "PRICAT_Json_Files",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": {
+													"value": "@item().Filename",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PRICAT_Control_Table_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "varchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "varchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "varchar"
+					},
+					{
+						"name": "Language",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Brand",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Description",
+						"type": "varchar"
+					},
+					{
+						"name": "International Article Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Category of International Article Number",
+						"type": "varchar"
+					},
+					{
+						"name": "RRP Price",
+						"type": "varchar"
+					},
+					{
+						"name": "Pricing unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Currency",
+						"type": "varchar"
+					},
+					{
+						"name": "Base Unit of Measure",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Group",
+						"type": "varchar"
+					},
+					{
+						"name": "Product hierarchy",
+						"type": "varchar"
+					},
+					{
+						"name": "Cross-Plant Material Status",
+						"type": "varchar"
+					},
+					{
+						"name": "Size/dimensions",
+						"type": "varchar"
+					},
+					{
+						"name": "Gross Weight",
+						"type": "varchar"
+					},
+					{
+						"name": "Net Weight",
+						"type": "varchar"
+					},
+					{
+						"name": "Weight Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Stratergic Business Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery Plant",
+						"type": "varchar"
+					},
+					{
+						"name": "Country of origin",
+						"type": "varchar"
+					},
+					{
+						"name": "Comm./imp. code no.",
+						"type": "varchar"
+					},
+					{
+						"name": "Collection Group",
+						"type": "varchar"
+					},
+					{
+						"name": "Product Line",
+						"type": "varchar"
+					},
+					{
+						"name": "Actual Color",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Size Code",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Size Description",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Color Code",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Color Description",
+						"type": "varchar"
+					},
+					{
+						"name": "Ramp-up date",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery start date",
+						"type": "varchar"
+					},
+					{
+						"name": "Ramp-down date",
+						"type": "varchar"
+					},
+					{
+						"name": "Delist date",
+						"type": "varchar"
+					},
+					{
+						"name": "Minimum order quantity",
+						"type": "varchar"
+					},
+					{
+						"name": "Deleted",
+						"type": "varchar"
+					},
+					{
+						"name": "Valid",
+						"type": "varchar"
+					},
+					{
+						"name": "Full File name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Delta File Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "E-Mail",
+						"type": "nvarchar"
+					},
+					{
+						"name": "File Fetch Date",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "Fetch ID",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery Status",
+						"type": "varchar"
+					},
+					{
+						"name": "Image filename",
+						"type": "varchar"
+					},
+					{
+						"name": "Image filetype",
+						"type": "varchar"
+					},
+					{
+						"name": "Image File Size",
+						"type": "varchar"
+					},
+					{
+						"name": "Image facing",
+						"type": "varchar"
+					},
+					{
+						"name": "Image angle",
+						"type": "varchar"
+					},
+					{
+						"name": "File Fetch name",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Product_Catalog_Control"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PRICAT_Control_Table_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Customer",
+						"type": "varchar"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "varchar"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "varchar"
+					},
+					{
+						"name": "Language",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Brand",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Description",
+						"type": "varchar"
+					},
+					{
+						"name": "International Article Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Category of International Article Number",
+						"type": "varchar"
+					},
+					{
+						"name": "RRP Price",
+						"type": "varchar"
+					},
+					{
+						"name": "Pricing unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Currency",
+						"type": "varchar"
+					},
+					{
+						"name": "Base Unit of Measure",
+						"type": "varchar"
+					},
+					{
+						"name": "Material Group",
+						"type": "varchar"
+					},
+					{
+						"name": "Product hierarchy",
+						"type": "varchar"
+					},
+					{
+						"name": "Cross-Plant Material Status",
+						"type": "varchar"
+					},
+					{
+						"name": "Size/dimensions",
+						"type": "varchar"
+					},
+					{
+						"name": "Gross Weight",
+						"type": "varchar"
+					},
+					{
+						"name": "Net Weight",
+						"type": "varchar"
+					},
+					{
+						"name": "Weight Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Stratergic Business Unit",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery Plant",
+						"type": "varchar"
+					},
+					{
+						"name": "Country of origin",
+						"type": "varchar"
+					},
+					{
+						"name": "Comm./imp. code no.",
+						"type": "varchar"
+					},
+					{
+						"name": "Collection Group",
+						"type": "varchar"
+					},
+					{
+						"name": "Product Line",
+						"type": "varchar"
+					},
+					{
+						"name": "Actual Color",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Size Code",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Size Description",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Color Code",
+						"type": "varchar"
+					},
+					{
+						"name": "NRF Color Description",
+						"type": "varchar"
+					},
+					{
+						"name": "Ramp-up date",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery start date",
+						"type": "varchar"
+					},
+					{
+						"name": "Ramp-down date",
+						"type": "varchar"
+					},
+					{
+						"name": "Delist date",
+						"type": "varchar"
+					},
+					{
+						"name": "Minimum order quantity",
+						"type": "varchar"
+					},
+					{
+						"name": "Image filename",
+						"type": "varchar"
+					},
+					{
+						"name": "Image filetype",
+						"type": "varchar"
+					},
+					{
+						"name": "Image File Size",
+						"type": "varchar"
+					},
+					{
+						"name": "Image facing",
+						"type": "varchar"
+					},
+					{
+						"name": "Image angle",
+						"type": "varchar"
+					},
+					{
+						"name": "Deleted",
+						"type": "varchar"
+					},
+					{
+						"name": "Valid",
+						"type": "varchar"
+					},
+					{
+						"name": "Full File name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Delta File Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "E-Mail",
+						"type": "nvarchar"
+					},
+					{
+						"name": "File Fetch Date",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "Fetch ID",
+						"type": "varchar"
+					},
+					{
+						"name": "Delivery Status",
+						"type": "varchar"
+					},
+					{
+						"name": "File Fetch name",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Product_Catalog_Control"
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}
