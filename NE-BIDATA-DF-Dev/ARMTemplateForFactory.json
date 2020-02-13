@@ -44876,7 +44876,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlDWSource",
-								"sqlReaderQuery": "select distinct customer, SalesOrganization, DistributionChannel, FileFetchName as [Filename]\nFROM [customer_datashare].[PRICAT_Calculated]\nwhere TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\norder by customer,SalesOrganization,DistributionChannel"
+								"sqlReaderQuery": "select\n\tdistinct \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel,\n\tCASE\n\t\tWHEN (Valid = Invalid) or (Valid != Invalid) THEN 'U'\n\t\tWHEN Invalid is null THEN 'V'\n\t\tELSE 'Error'\n\tEND as Valid,\n\t[Filename],\n\t'Invalid_'+customer+SalesOrganization+DistributionChannel+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.json' as ErrorFileName\nfrom\n(\n\tselect distinct a.customer, a.SalesOrganization, a.DistributionChannel, a.FileFetchName as [Filename], a.Valid as Valid,b.Valid as Invalid\n\tFROM [customer_datashare].[PRICAT_Calculated] a\n\tLEFT JOIN \n\t(\n\t\tselect distinct customer, SalesOrganization, DistributionChannel, FileFetchName as [Filename], Valid, count(*) as  InvalidRowCount\n\t\tFROM [customer_datashare].[PRICAT_Calculated]\n\t\twhere TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\n\t\tand Valid = 'U'\n\t\tgroup by customer, SalesOrganization, DistributionChannel, FileFetchName, Valid\n\t) b\n\ton a.customer = b.customer\n\tand a.SalesOrganization = b.SalesOrganization\n\tand a.DistributionChannel = b.DistributionChannel\n\tand a.FileFetchName = b.[Filename]\n\n\twhere a.TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\n) c"
 							},
 							"dataset": {
 								"referenceName": "iPaaS_in_kysely",
@@ -45093,6 +45093,214 @@
 											}
 										}
 									]
+								},
+								{
+									"name": "Updating_Valid_to_Control_Table",
+									"description": "Update Validation status into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_Validation_Status]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@item().customer",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@item().DistributionChannel",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@item().SalesOrganization",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Valid": {
+												"value": {
+													"value": "@item().Valid",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Updating_Valid_to_Control_Table_REPORTINGDEV",
+									"description": "Update Validation status into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_Validation_Status]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@item().customer",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@item().DistributionChannel",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@item().SalesOrganization",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Valid": {
+												"value": {
+													"value": "@item().Valid",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "REPORTINGDEV",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "If Customers_Assortment_Is_Invalid",
+									"description": "Checks if customer has invalid products in current assortment.",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(item().Valid,'U')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Making_the_Individual_Error_Files_for_PRICAT",
+												"type": "Copy",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"source": {
+														"type": "SqlDWSource",
+														"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_Invalid_Customer_Products]",
+														"storedProcedureParameters": {
+															"Customer": {
+																"type": "String",
+																"value": {
+																	"value": "@item().customer",
+																	"type": "Expression"
+																}
+															},
+															"DistributionChannel": {
+																"type": "String",
+																"value": {
+																	"value": "@item().DistributionChannel",
+																	"type": "Expression"
+																}
+															},
+															"SalesOrganization": {
+																"type": "String",
+																"value": {
+																	"value": "@item().SalesOrganization",
+																	"type": "Expression"
+																}
+															}
+														},
+														"queryTimeout": "02:00:00"
+													},
+													"sink": {
+														"type": "JsonSink",
+														"storeSettings": {
+															"type": "AzureDataLakeStoreWriteSettings"
+														},
+														"formatSettings": {
+															"type": "JsonWriteSettings",
+															"quoteAllText": true
+														}
+													},
+													"enableStaging": false
+												},
+												"inputs": [
+													{
+														"referenceName": "CDS_DW_Out",
+														"type": "DatasetReference",
+														"parameters": {}
+													}
+												],
+												"outputs": [
+													{
+														"referenceName": "PRICAT_Json_Error_files",
+														"type": "DatasetReference",
+														"parameters": {
+															"ErrorFileName": "@item().ErrorFileName"
+														}
+													}
+												]
+											}
+										]
+									}
 								}
 							]
 						}
@@ -45108,7 +45316,8 @@
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
 				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]",
 				"[concat(variables('factoryId'), '/datasets/CDS_DW_Out')]",
-				"[concat(variables('factoryId'), '/datasets/PRICAT_Json_Files')]"
+				"[concat(variables('factoryId'), '/datasets/PRICAT_Json_Files')]",
+				"[concat(variables('factoryId'), '/datasets/PRICAT_Json_Error_files')]"
 			]
 		},
 		{
@@ -45176,9 +45385,29 @@
 									"typeProperties": {
 										"source": {
 											"type": "SqlDWSource",
-											"sqlReaderQuery": {
-												"value": "SELECT \n[Customer]\n      ,[SalesOrganization]\n      ,[DistributionChannel]\n      ,[TransactionType]\n      ,[TransactionDate]\n      ,[MaterialNumber]\n      ,[Brand]\n      ,[MaterialDescription]\n      ,[InternationalArticleNumber]\n      ,[CategoryOfInternationalArticleNumber]\n      ,[RRPPrice]\n      ,[PricingUnit]\n      ,[Unit]\n      ,[Currency]\n      ,[BaseUnitOfMeasure]\n      ,[MaterialGroup]\n      ,[ProductHierarchy]\n      ,[CrossPlantMaterialStatus]\n      ,[SizeDimensions]\n      ,[GrossWeight]\n      ,[NetWeight]\n      ,[WeightUnit]\n      ,[Volume]\n      ,[VolumeUnit]\n      ,[StratergicBusinessUnit]\n      ,[DeliveryPlant]\n      ,[CountryOfOrigin]\n      ,[CommImpCodeNo]\n      ,[CollectionGroup]\n      ,[ProductLine]\n      ,[ActualColor]\n      ,[NRFSizeCode]\n      ,[NRFSizeDescription]\n      ,[NRFColorCode]\n      ,[NRFColorDescription]\n      ,[RampUpDate]\n      ,[DeliveryStartDate]\n      ,[RampDownDate]\n      ,[DelistDate]\n      ,[MinimumOrderQuantity]\n\nFROM [customer_datashare].[PRICAT_Calculated_Delta]\nWHERE\n[PRICAT_Calculated_Delta].[Customer] = '@{Item().customer}'\nand [PRICAT_Calculated_Delta].[SalesOrganization] = '@{Item().SalesOrganization}'\nand [PRICAT_Calculated_Delta].[DistributionChannel] = '@{Item().DistributionChannel}'\n--ORDER BY\n--[Line#]",
-												"type": "Expression"
+											"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_ControlCalculation_Delta_Files]",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@{item().customer}",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@{item().DistributionChannel}",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@{item().SalesOrganization}",
+														"type": "Expression"
+													}
+												}
 											}
 										},
 										"sink": {
@@ -45191,7 +45420,8 @@
 												"quoteAllText": true
 											}
 										},
-										"enableStaging": false
+										"enableStaging": false,
+										"enableSkipIncompatibleRow": false
 									},
 									"inputs": [
 										{
@@ -45206,7 +45436,7 @@
 											"type": "DatasetReference",
 											"parameters": {
 												"FileName": {
-													"value": "@item().Filename",
+													"value": "@{item().Filename}",
 													"type": "Expression"
 												}
 											}
@@ -105275,6 +105505,9 @@
 						"defaultValue": "default.json"
 					}
 				},
+				"folder": {
+					"name": "PRICAT"
+				},
 				"annotations": [],
 				"type": "Json",
 				"typeProperties": {
@@ -105285,6 +105518,42 @@
 							"type": "Expression"
 						},
 						"folderPath": "CustomerDataShare/ProductCatalog/OutputFiles/PRICAT_Delta"
+					}
+				},
+				"schema": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PRICAT_Json_Error_files')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"ErrorFileName": {
+						"type": "string",
+						"defaultValue": "default.json"
+					}
+				},
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": {
+							"value": "@dataset().ErrorFileName",
+							"type": "Expression"
+						},
+						"folderPath": "CustomerDataShare/ProductCatalog/ErrorFiles"
 					}
 				},
 				"schema": {}
