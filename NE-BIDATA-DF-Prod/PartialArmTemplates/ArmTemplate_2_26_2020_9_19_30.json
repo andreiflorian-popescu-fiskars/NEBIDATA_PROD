@@ -1,0 +1,269 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/A926_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "A926_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/A926.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[A926]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "Truncate table [stg_ECC].[A926]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"DATAB": "DATAB",
+									"DATBI": "DATBI",
+									"KAPPL": "KAPPL",
+									"KBSTAT": "KBSTAT",
+									"KFRST": "KFRST",
+									"KNUMH": "KNUMH",
+									"KSCHL": "KSCHL",
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"VKORG": "VKORG"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "A926_DL",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "A926_stg",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "A926_stg_to_dw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "A926_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_A926]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/MD_Pricing"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/A926_DL')]",
+				"[concat(variables('factoryId'), '/datasets/A926_stg')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/A926_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/MD_Pricing"
+				},
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"structure": [
+					{
+						"name": "MANDT",
+						"type": "String"
+					},
+					{
+						"name": "KAPPL",
+						"type": "String"
+					},
+					{
+						"name": "KSCHL",
+						"type": "String"
+					},
+					{
+						"name": "VKORG",
+						"type": "String"
+					},
+					{
+						"name": "MATNR",
+						"type": "String"
+					},
+					{
+						"name": "KFRST",
+						"type": "String"
+					},
+					{
+						"name": "DATBI",
+						"type": "String"
+					},
+					{
+						"name": "DATAB",
+						"type": "String"
+					},
+					{
+						"name": "KBSTAT",
+						"type": "String"
+					},
+					{
+						"name": "KNUMH",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": "|",
+						"rowDelimiter": "",
+						"quoteChar": "\"",
+						"nullValue": "\\N",
+						"encodingName": null,
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": true
+					},
+					"fileName": "A926.txt",
+					"folderPath": "SAP-ECC"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/A926_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/MD_Pricing"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DATAB",
+						"type": "String"
+					},
+					{
+						"name": "DATBI",
+						"type": "String"
+					},
+					{
+						"name": "KAPPL",
+						"type": "String"
+					},
+					{
+						"name": "KBSTAT",
+						"type": "String"
+					},
+					{
+						"name": "KFRST",
+						"type": "String"
+					},
+					{
+						"name": "KNUMH",
+						"type": "String"
+					},
+					{
+						"name": "KSCHL",
+						"type": "String"
+					},
+					{
+						"name": "MANDT",
+						"type": "String"
+					},
+					{
+						"name": "MATNR",
+						"type": "String"
+					},
+					{
+						"name": "VKORG",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_ECC].[A926]"
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}
