@@ -13,6 +13,584 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Pricat_to_Files')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values_from Control_Table",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select\n\tdistinct \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel,\n\tCASE\n\t\tWHEN (Valid = Invalid) or (Valid != Invalid) THEN 'U'\n\t\tWHEN Invalid is null THEN 'V'\n\t\tELSE 'Error'\n\tEND as Valid,\n\t[Filename],\n\t'Invalid_'+customer+SalesOrganization+DistributionChannel+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.txt' as ErrorFileName\nfrom\n(\n\tselect distinct a.customer, a.SalesOrganization, a.DistributionChannel, a.FileFetchName as [Filename], a.Valid as Valid,b.Valid as Invalid\n\tFROM [customer_datashare].[PRICAT_Calculated] a\n\tLEFT JOIN \n\t(\n\t\tselect distinct customer, SalesOrganization, DistributionChannel, FileFetchName as [Filename], Valid, count(*) as  InvalidRowCount\n\t\tFROM [customer_datashare].[PRICAT_Calculated]\n\t\twhere TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\n\t\tand Valid = 'U'\n\t\tgroup by customer, SalesOrganization, DistributionChannel, FileFetchName, Valid\n\t) b\n\ton a.customer = b.customer\n\tand a.SalesOrganization = b.SalesOrganization\n\tand a.DistributionChannel = b.DistributionChannel\n\tand a.FileFetchName = b.[Filename]\n\n\twhere a.TransactionDate = (select max(TransactionDate) from [customer_datashare].[PRICAT_Calculated])\n) c"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values_from Control_Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values_from Control_Table').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "Updating_File_Name_to_Control_Table",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[SAP_ECC].[Product_Catalog_Control_Update_FileName_FULL]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Updating_File_Name_to_Control_Table_REPORTINGDEV",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_FileName_FULL]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "REPORTINGPROD",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Making_the_Individual_Files_for_PRICAT",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_ControlCalculation_FULL_Files]",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().customer}",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().SalesOrganization}",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@{Item().DistributionChannel}",
+														"type": "Expression"
+													}
+												}
+											},
+											"queryTimeout": "02:00:00"
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"quoteAllText": true
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "CDS_DW_Out",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "PRICAT_Json_Files",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": {
+													"value": "@item().Filename",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Updating_Valid_to_Control_Table",
+									"description": "Update Validation status into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_Validation_Status]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@item().customer",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@item().DistributionChannel",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@item().SalesOrganization",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Valid": {
+												"value": {
+													"value": "@item().Valid",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Updating_Valid_to_Control_Table_REPORTINGDEV",
+									"description": "Update Validation status into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_Validation_Status]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@item().customer",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@item().DistributionChannel",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@item().SalesOrganization",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Valid": {
+												"value": {
+													"value": "@item().Valid",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "REPORTINGPROD",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "If Customers_Assortment_Is_Invalid",
+									"description": "Checks if customer has invalid products in current assortment.",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(item().Valid,'U')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Making_the_Individual_Error_Files_for_PRICAT",
+												"type": "Copy",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"source": {
+														"type": "SqlDWSource",
+														"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_Invalid_Customer_Products]",
+														"storedProcedureParameters": {
+															"Customer": {
+																"type": "String",
+																"value": {
+																	"value": "@item().customer",
+																	"type": "Expression"
+																}
+															},
+															"DistributionChannel": {
+																"type": "String",
+																"value": {
+																	"value": "@item().DistributionChannel",
+																	"type": "Expression"
+																}
+															},
+															"SalesOrganization": {
+																"type": "String",
+																"value": {
+																	"value": "@item().SalesOrganization",
+																	"type": "Expression"
+																}
+															}
+														},
+														"queryTimeout": "02:00:00"
+													},
+													"sink": {
+														"type": "DelimitedTextSink",
+														"storeSettings": {
+															"type": "AzureDataLakeStoreWriteSettings"
+														},
+														"formatSettings": {
+															"type": "DelimitedTextWriteSettings",
+															"quoteAllText": true,
+															"fileExtension": ".txt"
+														}
+													},
+													"enableStaging": false
+												},
+												"inputs": [
+													{
+														"referenceName": "CDS_DW_Out",
+														"type": "DatasetReference",
+														"parameters": {}
+													}
+												],
+												"outputs": [
+													{
+														"referenceName": "PRICAT_txt_Error_Files",
+														"type": "DatasetReference",
+														"parameters": {
+															"ErrorFileName": {
+																"value": "@item().ErrorFileName",
+																"type": "Expression"
+															}
+														}
+													}
+												]
+											},
+											{
+												"name": "Updating_ErrorFile_Name_to_Control_Table_DW",
+												"description": "Update ErrorFilename into the control table.",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Making_the_Individual_Error_Files_for_PRICAT",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": "[[SAP_ECC].[Product_Catalog_Control_Update_ErrorFileName]",
+													"storedProcedureParameters": {
+														"customer": {
+															"value": {
+																"value": "@{Item().customer}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"DistributionChannel": {
+															"value": {
+																"value": "@{Item().DistributionChannel}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorFileName": {
+															"value": {
+																"value": "@{Item().ErrorFileName}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"SalesOrganization": {
+															"value": {
+																"value": "@{Item().SalesOrganization}",
+																"type": "Expression"
+															},
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "BIDATA_PROD_SQL_DW",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Updating_ErrorFile_Name_to_Control_Table_REPORTINGPROD",
+												"description": "Update ErrorFilename into the control table.",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Making_the_Individual_Error_Files_for_PRICAT",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_ErrorFileName]",
+													"storedProcedureParameters": {
+														"customer": {
+															"value": {
+																"value": "@{Item().customer}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"DistributionChannel": {
+															"value": {
+																"value": "@{Item().DistributionChannel}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorFileName": {
+															"value": {
+																"value": "@{Item().ErrorFileName}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"SalesOrganization": {
+															"value": {
+																"value": "@{Item().SalesOrganization}",
+																"type": "Expression"
+															},
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "REPORTINGPROD",
+													"type": "LinkedServiceReference"
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Pricat_to_Files_Delta')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -9090,25 +9668,31 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "from DL to STG_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "from DL to STG_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "From DL to STG_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
 								"activity": "usp warehouse Taiwan",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "usp Customer Taiwan",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "usp Inventory Taiwan",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "usp Product Taiwan",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "usp Sales Taiwan",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -9173,7 +9757,7 @@
 									"type": "String"
 								},
 								"TableName": {
-									"value": "Customer",
+									"value": "Customer_import",
 									"type": "String"
 								}
 							}
@@ -9353,7 +9937,7 @@
 									"type": "String"
 								},
 								"TableName": {
-									"value": "Inventory",
+									"value": "Inventory_import",
 									"type": "String"
 								}
 							}
@@ -9364,7 +9948,7 @@
 						}
 					},
 					{
-						"name": "from DL to STG_Inventory",
+						"name": "from DL to STG_Inventory_import",
 						"description": "",
 						"type": "Copy",
 						"dependsOn": [
@@ -9563,7 +10147,7 @@
 									"type": "String"
 								},
 								"TableName": {
-									"value": "Product",
+									"value": "Product_import",
 									"type": "String"
 								}
 							}
@@ -9803,7 +10387,7 @@
 									"type": "String"
 								},
 								"TableName": {
-									"value": "Sales",
+									"value": "Sales_import",
 									"type": "String"
 								}
 							}
@@ -10374,7 +10958,14 @@
 					{
 						"name": "usp Customer Taiwan",
 						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "from DL to STG_Customera_import",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -10390,25 +10981,18 @@
 							"referenceName": "BIDATA_PROD_SQL_DW",
 							"type": "LinkedServiceReference"
 						}
-					}
-				],
-				"folder": {
-					"name": "Taiwan"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TESTI')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
+					},
 					{
-						"name": "Copy Data1",
-						"type": "Copy",
-						"dependsOn": [],
+						"name": "usp Inventory Taiwan",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG_Inventory_import",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -10418,30 +11002,71 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource"
-							},
-							"sink": {
-								"type": "AzureSqlSink"
-							},
-							"enableStaging": false
+							"storedProcedureName": "[[stg_taiwan].[usp_Inventory]"
 						},
-						"inputs": [
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp Product Taiwan",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
 							{
-								"referenceName": "TESTIAzureSqlDWTable1",
-								"type": "DatasetReference",
-								"parameters": {}
+								"activity": "from DL to STG_Product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
-						"outputs": [
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_taiwan].[usp_Product]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp Sales Taiwan",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
 							{
-								"referenceName": "TESTIAzureSqlTable3",
-								"type": "DatasetReference",
-								"parameters": {}
+								"activity": "From DL to STG_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
-						]
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_taiwan].[usp_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
+				"folder": {
+					"name": "Taiwan"
+				},
 				"annotations": []
 			},
 			"dependsOn": []
