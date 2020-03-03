@@ -28,6 +28,53 @@ assert format_datetime(datetime.datetime(2019, 1, 2)) == "2019-01-02"
 
 # COMMAND ----------
 
+def in_group_pick_first(df, group_by, order_by):
+    """
+    In `df` group by column `group_by` (provided as a string) and pick first element
+    when each group is ordered according to `order_by`. For example: 
+    
+    > in_group_pick_first(df, group_by="A", order_by=f.col("B").desc())
+      
+    will for each A pick the row where B is highest. If there are multiple rows
+    with the same value for B, the result is indeterminate as shown below:
+    
+    > df = sqlContext.createDataFrame([
+       [1, 1, "foo_1"], 
+       [1, 2, "foo_2"], 
+       [2, 4, "foo_3"], 
+       [2, 4, "foo_4"], 
+       [2, 19, "foo_5"], 
+       [3, 2, "foo_6"],
+       [3, 2, "foo_7"]
+    ], ['A', 'B','C'])
+    
+    > in_group_pick_first(df, group_by="A", order_by=f.col("B").desc())
+    +---+---+-----+
+    |  A|  B|    C|
+    +---+---+-----+
+    |  1|  2|foo_2|
+    |  3|  2|foo_6|
+    |  2| 19|foo_5|
+    +---+---+-----+
+    
+    See: eg. https://stackoverflow.com/questions/45513959/pyspark-get-row-number-for-each-row-in-a-group
+    """
+    from pyspark.sql.window import Window
+    import pyspark.sql.functions as f
+
+    assert isinstance(group_by, str)
+    assert "_row" not in df.columns
+    
+    # See eg. https://stackoverflow.com/questions/45513959/pyspark-get-row-number-for-each-row-in-a-group
+    aggregation_window = Window.partitionBy(f.col(group_by)).orderBy(order_by)
+    return (
+        df.withColumn("_row", f.row_number().over(aggregation_window))
+            .where(f.col("_row") == 1)
+            .drop("_row")
+    )
+
+# COMMAND ----------
+
 def log(*msgs):
     """
     Simple logger
