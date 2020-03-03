@@ -3,7 +3,7 @@
 
 # COMMAND ----------
 
-# For further comments regarding the JDE Gerber data, please see that wiki page
+# For comments regarding this code, please see that wiki page
 # https://dev.azure.com/Fiskars-DEV/Fiskars%20Data%20and%20Analytics/_wiki/wikis/Fiskars-Data-and-Analytics.wiki/262/Gerber-JDE-data-integration
 
 # COMMAND ----------

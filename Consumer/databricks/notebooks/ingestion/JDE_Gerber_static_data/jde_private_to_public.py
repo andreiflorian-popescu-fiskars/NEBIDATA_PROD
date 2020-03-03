@@ -13,11 +13,6 @@ import pyspark.sql.functions as f
 
 # COMMAND ----------
 
-# For further comments regarding the JDE Gerber data, please see that wiki page
-# https://dev.azure.com/Fiskars-DEV/Fiskars%20Data%20and%20Analytics/_wiki/wikis/Fiskars-Data-and-Analytics.wiki/262/Gerber-JDE-data-integration
-
-# COMMAND ----------
-
 # Load daily snapshot of Salesforce data for creating (Email, Analytic_ID)-mapping first
 # This data is updated daily.
 
@@ -208,7 +203,7 @@ display(df_public_basket)
 
 # COMMAND ----------
 
-write_gerber_jde_to_raw(df_public_basket, 'basket')
+write_gerber_jde_to_raw(df_public_basket, 'jde_basket')
 del df_public_basket
 
 # COMMAND ----------
@@ -251,7 +246,7 @@ df_public_basket_product.dtypes
 
 # COMMAND ----------
 
-write_gerber_jde_to_raw(df_public_basket_product, 'basket_product')
+write_gerber_jde_to_raw(df_public_basket_product, 'jde_basket_product')
 del df_public_basket_product
 
 # COMMAND ----------
@@ -287,7 +282,7 @@ df_public_contact.dtypes
 
 # COMMAND ----------
 
-write_gerber_jde_to_raw(df_public_contact, 'contact')
+write_gerber_jde_to_raw(df_public_contact, 'jde_contact')
 del df_public_contact
 
 # COMMAND ----------
@@ -311,4 +306,4 @@ df_product.count()
 
 # COMMAND ----------
 
-write_gerber_jde_to_raw(df_product, 'product')
+write_gerber_jde_to_raw(df_product, 'jde_product')
