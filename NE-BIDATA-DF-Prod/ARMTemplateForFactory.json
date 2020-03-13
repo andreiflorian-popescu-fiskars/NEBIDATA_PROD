@@ -57135,7 +57135,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "From DL to stg_hongkong Source_report",
+								"activity": "usp warehouse Hongkong",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -57377,7 +57377,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "DL to stg_Hongkong Source_Report",
+								"activity": "ForEach New Warehouse filename",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -58452,6 +58452,358 @@
 							"referenceName": "AzureSqlDWLowPriority",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Get new warehouse filenamelist",
+						"description": "Get all filename(s) from data lake /HK/Inbound",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "DL to stg_Hongkong Source_Report",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "HK_Global_Warehouse_MD",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Filter HK New warehouse filenames",
+						"description": "Filter \"Get FileName list\" result set to include only filenames having new warehouse",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get new warehouse filenamelist",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get new warehouse filenamelist').output.childItems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@startswith(item().name,'UFDATA_001_2018_HK_Global_Warehouse_MD_')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "ForEach New Warehouse filename",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Filter HK New warehouse filenames",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Filter HK New warehouse filenames').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Copy new warehouse data from DL to stg",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": false,
+												"wildcardFileName": {
+													"value": "@{item().name}",
+													"type": "Expression"
+												},
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											}
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "BIDATA_PROD_BlobStorage",
+												"type": "LinkedServiceReference"
+											},
+											"path": "temppolybasecontainer"
+										},
+										"enableSkipIncompatibleRow": true,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 1
+													},
+													"sink": {
+														"name": "Local_product_code",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 2
+													},
+													"sink": {
+														"name": "Local_product_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 3
+													},
+													"sink": {
+														"name": "EAN_UPC",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 4
+													},
+													"sink": {
+														"name": "Business_Unit_Code",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 5
+													},
+													"sink": {
+														"name": "Material_type",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 6
+													},
+													"sink": {
+														"name": "Sub_brand_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 7
+													},
+													"sink": {
+														"name": "Brand",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 8
+													},
+													"sink": {
+														"name": "Product_hierarchy_name_L3",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 9
+													},
+													"sink": {
+														"name": "Product_line_L2",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 10
+													},
+													"sink": {
+														"name": "Product_line_L1",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 11
+													},
+													"sink": {
+														"name": "Product_source_L3_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 12
+													},
+													"sink": {
+														"name": "Actual_colour",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"type": "String",
+														"ordinal": 13
+													},
+													"sink": {
+														"name": "Quality",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "HK_Global_Warehouse_MD",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "HK_New_Global_Warehouse_DL_DW",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "update filename to stg table",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Copy new warehouse data from DL to stg",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[UpdateSourceFileNametoTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_Hongkong",
+												"type": "String"
+											},
+											"SourceFileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"TableName": {
+												"value": "warehouse_import",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDWLowPriority",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "usp warehouse Hongkong",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "From DL to stg_hongkong Source_report",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_warehouse]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"folder": {
@@ -58472,7 +58824,9 @@
 				"[concat(variables('factoryId'), '/datasets/Hongkong_Product_DW')]",
 				"[concat(variables('factoryId'), '/datasets/Hongkong_DL_to_Source_Report')]",
 				"[concat(variables('factoryId'), '/datasets/Hongkong_Source_Report_DW')]",
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+				"[concat(variables('factoryId'), '/datasets/HK_Global_Warehouse_MD')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]",
+				"[concat(variables('factoryId'), '/datasets/HK_New_Global_Warehouse_DL_DW')]"
 			]
 		},
 		{
@@ -167121,6 +167475,152 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/HK_Global_Warehouse_MD')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "HongKong/Inbound"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/HK_New_Global_Warehouse_DL_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "SourceFileName",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Local_product_code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Local_product_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EAN_UPC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Business_Unit_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Material_type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sub_brand_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Brand",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_hierarchy_name_L3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_line_L2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_line_L1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_source_L3_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Actual_colour",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Quality",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_Hongkong",
+					"table": "Warehouse_import"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
