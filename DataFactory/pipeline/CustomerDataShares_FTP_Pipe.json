@@ -19,7 +19,9 @@
 						"referenceName": "metadata_pic_test",
 						"type": "DatasetReference"
 					},
-					"fieldList": [],
+					"fieldList": [
+						"itemName"
+					],
 					"storeSettings": {
 						"type": "AzureDataLakeStoreReadSettings",
 						"recursive": true
@@ -43,13 +45,14 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Get list of Files').output.childitems",
+						"value": "@activity('Get list of Files').output.itemName",
 						"type": "Expression"
 					},
+					"isSequential": true,
 					"activities": [
 						{
-							"name": "Copy data1",
-							"type": "Copy",
+							"name": "GetMetadata1",
+							"type": "GetMetadata",
 							"dependsOn": [],
 							"policy": {
 								"timeout": "7.00:00:00",
@@ -60,38 +63,64 @@
 							},
 							"userProperties": [],
 							"typeProperties": {
-								"source": {
-									"type": "DelimitedTextSource",
-									"storeSettings": {
-										"type": "AzureDataLakeStoreReadSettings",
-										"recursive": true,
-										"wildcardFileName": {
-											"value": "@item().fileName",
+								"dataset": {
+									"referenceName": "test2",
+									"type": "DatasetReference"
+								},
+								"fieldList": [
+									"itemName",
+									"size"
+								],
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							}
+						},
+						{
+							"name": "SqlServerStoredProcedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "GetMetadata1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[customer_datashare].[FTP_in]",
+								"storedProcedureParameters": {
+									"itemName": {
+										"value": {
+											"value": "@activity('GetMetadata1').output.itemName",
 											"type": "Expression"
 										},
-										"enablePartitionDiscovery": false
+										"type": "String"
 									},
-									"formatSettings": {
-										"type": "DelimitedTextReadSettings"
+									"size": {
+										"value": {
+											"value": "@activity('GetMetadata1').output.size",
+											"type": "Expression"
+										},
+										"type": "String"
 									}
-								},
-								"sink": {
-									"type": "SqlDWSink",
-									"allowPolyBase": true,
-									"polyBaseSettings": {
-										"rejectValue": 0,
-										"rejectType": "value",
-										"useTypeDefault": true
-									}
-								},
-								"enableStaging": true,
-								"stagingSettings": {
-									"linkedServiceName": {
-										"referenceName": "BIDATA_PROD_BlobStorage",
-										"type": "LinkedServiceReference"
-									},
-									"path": "temppolybasecontainer"
 								}
+							},
+							"linkedServiceName": {
+								"referenceName": "BIDATA_PROD_SQL_DW",
+								"type": "LinkedServiceReference"
 							}
 						}
 					]
