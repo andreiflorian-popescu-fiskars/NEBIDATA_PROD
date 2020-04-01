@@ -1,0 +1,232 @@
+{
+	"name": "Pricat_FTP_Image_Metadata_to_DW",
+	"properties": {
+		"activities": [
+			{
+				"name": "Get file name from PRICAT FTP",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "Get_JPG_File_Names",
+						"type": "DatasetReference",
+						"parameters": {
+							"FileName": "default.jpg"
+						}
+					},
+					"fieldList": [
+						"childItems",
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "FtpReadSettings",
+						"recursive": true,
+						"useBinaryTransfer": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings",
+						"skipLineCount": 0
+					}
+				}
+			},
+			{
+				"name": "Get filename from UPC_File_IN",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select name from [stg_ECC].[UPC_File_IN]",
+						"queryTimeout": "02:00:00"
+					},
+					"dataset": {
+						"referenceName": "PRICAT_stg_ECC_UPC_File_IN",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "Filter out existing filenames",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get file name from PRICAT FTP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Get filename from UPC_File_IN",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get file name from PRICAT FTP').output.childitems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@not(contains(string(activity('Get filename from UPC_File_IN').output.value),item().name))",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "ForEachFilename",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Filter out existing filenames",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Filter out existing filenames').output.value",
+						"type": "Expression"
+					},
+					"batchCount": 1,
+					"activities": [
+						{
+							"name": "Get itemName And size",
+							"type": "GetMetadata",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "Pricat_Get_UPC_File_Metadata",
+									"type": "DatasetReference",
+									"parameters": {
+										"fileName": {
+											"value": "@item().name",
+											"type": "Expression"
+										}
+									}
+								},
+								"fieldList": [
+									"itemName",
+									"size"
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": true,
+									"useBinaryTransfer": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							}
+						},
+						{
+							"name": "customer_datashare_FTP_in",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Get itemName And size",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[customer_datashare].[FTP_in]",
+								"storedProcedureParameters": {
+									"itemName": {
+										"value": {
+											"value": "@activity('Get itemName And size').output.itemName",
+											"type": "Expression"
+										}
+									},
+									"size": {
+										"value": {
+											"value": "@activity('Get itemName And size').output.size",
+											"type": "Expression"
+										}
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "AzureSqlDWLowPriority",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Stored Procedure1",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "ForEachFilename",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[customer_datashare].[FTP_Fetched]"
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"variables": {
+			"upc_file_list": {
+				"type": "Array"
+			}
+		},
+		"folder": {
+			"name": "PRICAT"
+		},
+		"annotations": []
+	}
+}
