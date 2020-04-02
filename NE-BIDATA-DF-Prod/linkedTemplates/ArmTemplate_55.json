@@ -6,24 +6,315 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "NE-BIDATA-DF-Prod"
-		},
-		"Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_YEAR": {
-			"type": "string",
-			"defaultValue": "@formatDateTime(adddays(utcnow(),-5),'yyyy')"
-		},
-		"Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_MONTH": {
-			"type": "string",
-			"defaultValue": "@formatDateTime(adddays(utcnow(),-5),'MM')"
-		},
-		"Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_BRANCH": {
-			"type": "string",
-			"defaultValue": "master"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FiskarsERP_DS_IC_FILTER_LIST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FiskarsERP_DS_IC_FILTER_LIST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM FactProfitAndLoss",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "OtherSources_Forecast_Cost",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FactProfitAndLoss",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM FactNS_NIS_SCost_QTY",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM FactProfitAndLoss",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM FactNS_NIS_SCost_QTY",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "BPM_FactSOPDemandSrc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "HFM_Reconciliation_from_DL_to_STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "FiskarsERP_DS_IC_FILTER_LIST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "HFM_Reconciliation_from_DL_to_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM_FactBud_Est_Frc",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM FactNS_NIS_SCost_QTY",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM_FactBud_Est_Frc",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "OtherSourcesArchivedSystems from DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources ArchivedSystems_from_DL_to_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "OtherSources_RUS_KOR_CHN from DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "OtherSourcesArchivedSystems from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources_RUS_KOR_CHN",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM_FactSOPDemandSrc",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "BPM_FactBud_Est_Frc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM_FactSOPDemandFrc",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "OtherSources_Forecast_Cost",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "HFM_Reconciliation_from_DL_to_STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "OtherSources_RUS_KOR_CHN from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "OtherSources_Forecast_Cost",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/Cross_MASTER')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -2784,49 +3075,6 @@
 							],
 							"hours": [
 								16
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Consumer-Google_Analytics_monthly_trigger')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "GA_Ingestion",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"YEAR": "[parameters('Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_YEAR')]",
-							"MONTH": "[parameters('Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_MONTH')]",
-							"BRANCH": "[parameters('Consumer-Google_Analytics_monthly_trigger_properties_GA_Ingestion_parameters_BRANCH')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Month",
-						"interval": 1,
-						"startTime": "2019-11-25T08:01:00.000Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								9
-							],
-							"monthDays": [
-								3
 							]
 						}
 					}
