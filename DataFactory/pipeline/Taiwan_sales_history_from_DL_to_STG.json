@@ -1,0 +1,294 @@
+{
+	"name": "Taiwan_sales_history_from_DL_to_STG",
+	"properties": {
+		"activities": [
+			{
+				"name": "Sales_History_copy_to_stg",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table [stg_china].[sales_history_import];",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_BlobStorage",
+							"type": "LinkedServiceReference"
+						},
+						"path": "temppolybasecontainer"
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "DateKey",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Date",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "IC",
+									"type": "String"
+								},
+								"sink": {
+									"name": "IC",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "CustomerCode"
+								},
+								"sink": {
+									"name": "Customer Code",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Product_Code"
+								},
+								"sink": {
+									"name": "Product code",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "SoldQuantity"
+								},
+								"sink": {
+									"name": "Sold quantity",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Total_Sales_Amount"
+								},
+								"sink": {
+									"name": "Total Sales Amount",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Sales_Value_in_Entity_Currency"
+								},
+								"sink": {
+									"name": "Sales value in entity currency",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "IGP",
+									"type": "String"
+								},
+								"sink": {
+									"name": "IGP",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "StandardCost"
+								},
+								"sink": {
+									"name": "Standard cost",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "CurrencyId"
+								},
+								"sink": {
+									"name": "currency id",
+									"type": "String"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "China_Sales_History_DL_out",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "China_Sales_History_DW",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_sales_history",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_sales_history",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Sales_History_copy_to_stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_china].[usp_sales_history]"
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "China/Sales_History"
+		},
+		"annotations": []
+	}
+}
