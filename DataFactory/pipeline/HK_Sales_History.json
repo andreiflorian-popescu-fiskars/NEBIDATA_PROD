@@ -1,0 +1,378 @@
+{
+	"name": "HK_Sales_History",
+	"properties": {
+		"activities": [
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"description": "Taiwan data from DL to stg",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "From DL to stg_hongkong Sales History",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "truncate stg_Hongkong Sales History",
+				"description": "truncate [stg_Hongkong].[sales_history_import]",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[TruncateTable]",
+					"storedProcedureParameters": {
+						"SchemaName": {
+							"value": "stg_Hongkong",
+							"type": "String"
+						},
+						"TableName": {
+							"value": "sales_history_import",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "DL to stg_Hongkong Sales History",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "truncate stg_Hongkong Sales History",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						}
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_BlobStorage",
+							"type": "LinkedServiceReference"
+						},
+						"path": "temppolybasecontainer"
+					},
+					"enableSkipIncompatibleRow": true,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "Approval_Sale_Date"
+								},
+								"sink": {
+									"name": "Approval_Sale_Date",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Sales_Date",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Sales_Date",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "IC_Code",
+									"type": "String"
+								},
+								"sink": {
+									"name": "IC_Code",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Customer_Code",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Customer_Code",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "SKU_Code",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SKU_Code",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Unit_Cost",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Unit_Cost",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Gross_Price",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Gross_Price",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Net_Price",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Net_Price",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "QTY",
+									"type": "String"
+								},
+								"sink": {
+									"name": "QTY",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Total_Sales_Amount",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Total_Sales_Amount",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Currency",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Currency",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Currency_Rate",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Currency_Rate",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "T_Amount_HK",
+									"type": "String"
+								},
+								"sink": {
+									"name": "T_Amount_HK",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "Brand",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Band",
+									"type": "String"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "Hongkong_DL_to_stg_Sales_History",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "Hongkong_Sales_History_DW",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "From DL to stg_hongkong Sales History",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "DL to stg_Hongkong Sales History",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_Hongkong].[usp_Sales_history]"
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "HK/Sales_History"
+		},
+		"annotations": []
+	}
+}
