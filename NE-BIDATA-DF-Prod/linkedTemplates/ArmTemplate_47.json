@@ -13,6 +13,1144 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSKU')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[MSKU];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"WERKS": "WERKS",
+									"CHARG": "CHARG",
+									"SOBKZ": "SOBKZ",
+									"KUNNR": "KUNNR",
+									"LFGJA": "LFGJA",
+									"LFMON": "LFMON",
+									"KUSPR": "KUSPR",
+									"KULAB": "KULAB",
+									"KUINS": "KUINS",
+									"KUVLA": "KUVLA",
+									"KUVIN": "KUVIN",
+									"KUILL": "KUILL",
+									"KUILQ": "KUILQ",
+									"KUVLL": "KUVLL",
+									"KUVLQ": "KUVLQ",
+									"KUFLL": "KUFLL",
+									"KUFLQ": "KUFLQ",
+									"KUDLL": "KUDLL",
+									"KUEIN": "KUEIN",
+									"KUVEI": "KUVEI",
+									"ERSDA": "ERSDA",
+									"KUJIN": "KUJIN",
+									"KURUE": "KURUE",
+									"KUUML": "KUUML"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[stg_SAP_ECC].[MSKU]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_ECC MSKU_H",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_ECC MSKU",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSKU]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_ECC MSKU_H",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_ECC MSKU",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSKU_H]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/TR_Stock"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSKU_H')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "SAP ECC MSKU Historyfiles from DL /SAP-ECC-Historyfiles -> DW",
+				"activities": [
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[MSKU_H];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Client_MANDT.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Client_MANDT_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material_MATNR.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material_MATNR_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant_WERKS.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant_WERKS_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Batch_CHARG.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Batch_CHARG_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Special Stock_SOBKZ.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Special_Stock_SOBKZ_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer_KUNNR.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_KUNNR_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Year cur.period_LFGJA.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Year_Cur_Period_LFGJA_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Current period_LFMON.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Current_Period_LFMON_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unrestricted_KULAB.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unrestricted_KULAB_MSKUH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "In Qual. Insp._KUINS.MSKUH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "In_Qual_Insp_KUINS_MSKUH",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_H_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MSKU_H_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[stg_SAP_ECC].[MARD]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_SAP_ECC_MSKU_H_HistoryLoad",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_SAP_ECC_MSKU_H_HistoryLoad",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSKU_H_HistoryLoad]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSLB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[MSLB];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"MATNR": "MATNR",
+									"WERKS": "WERKS",
+									"CHARG": "CHARG",
+									"SOBKZ": "SOBKZ",
+									"LIFNR": "LIFNR",
+									"LFGJA": "LFGJA",
+									"LFMON": "LFMON",
+									"LBSPR": "LBSPR",
+									"LBLAB": "LBLAB",
+									"LBINS": "LBINS",
+									"LBVLA": "LBVLA",
+									"LBVIN": "LBVIN",
+									"LBILL": "LBILL",
+									"LBILQ": "LBILQ",
+									"LBVLL": "LBVLL",
+									"LBVLQ": "LBVLQ",
+									"LBFLL": "LBFLL",
+									"LBFLQ": "LBFLQ",
+									"LBDLL": "LBDLL",
+									"LBEIN": "LBEIN",
+									"LBVEI": "LBVEI",
+									"ERSDA": "ERSDA",
+									"LBJIN": "LBJIN",
+									"LBRUE": "LBRUE",
+									"LBUML": "LBUML"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAP_ECC_MSLB_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MSLB_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[stg_SAP_ECC].[MSLB]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_ECC MSLB_H",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_ECC MSLB",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSLB]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_ECC MSLB_H",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_ECC MSLB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSLB_H]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/TR_Stock"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_MSLB_H')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "SAP ECC MSLB Historyfiles from DL /SAP-ECC-Historyfiles -> DW",
+				"activities": [
+					{
+						"name": "from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[MSLB_H];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Client_MANDT.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Client_MANDT_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material_MATNR.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material_MATNR_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant_WERKS.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant_WERKS_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Batch_CHARG.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Batch_CHARG_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Special Stock_SOBKZ.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Special_Stock_SOBKZ_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Vendor_LIFNR.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Vendor_LIFNR_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Year cur.period_LFGJA.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Year_Cur_Period_LFGJA_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Current period_LFMON.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Current_Period_LFMON_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unrestricted_LBLAB.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unrestricted_LBLAB_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "In Qual. Insp._LBINS.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "In_Qual_Insp_LBINS_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Restricted-Use_LBEIN.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Restricted_Use_LBEIN_MSLBH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SC In Transf._LBUML.MSLBH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SC_In_Transf_LBUML_MSLBH",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SAP_ECC_MSLB_H_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_MSLB_H_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "[[stg_SAP_ECC].[MARD]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_SAP_ECC_MSLB_H_HistoryLoad",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_SAP_ECC_MSLB_H_HistoryLoad",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[usp_SAP_ECC_MSLB_H_HistoryLoad]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_T001')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -7703,603 +8841,6 @@
 					"name": "SAP ECC/MD_Material"
 				},
 				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/stg_supply_chain_X_ROGASKA_MASTERFI to REPORTINGPROD')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "devOps itemcode 424",
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "stg_supply_chain_X_ROGASKA_MASTERFI to REPORTINGPROD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "stg_supply_chain_X_ROGASKA_MASTERFI to REPORTINGPROD",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [supply_chain].[X_ROGASKA_MASTERFI];",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Division Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Division Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Local Item Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Local Item Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Description",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Description",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Standard Cost",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Standard Cost",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Cost Per",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Cost Per",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Brand",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Brand",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Unit",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Unit",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Supplier Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Supplier Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Bar Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Bar Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Bar Code Source",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Bar Code Source",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Material Type",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Material Type",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Material Status",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Material Status",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DateStamp",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DateStamp",
-											"type": "Int32"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "stg_supply_chain_X_ROGASKA_MASTERFI_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "supply_chain_X_ROGASKA_MASTERFI_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/stg_supply_chain_X_ROGASKA_SLSORDFI to REPORTINGPROD')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "devOps itemcode 424",
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "stg_supply_chain_X_ROGASKA_SLSORDFI to REPORTINGPROD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "stg_supply_chain_X_ROGASKA_SLSORDFI to REPORTINGPROD",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [supply_chain].[X_ROGASKA_SLSORDFI];",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Prop_0",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Division_Code_ORIG",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Item_Code_ITEM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Order_Number_ORDNO",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_3",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Order_Placed_Date_ORDDATE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_4",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Expected_Delivery_Date",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_5",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Outstanding_Quantity",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_6",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Customer_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_7",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Prop_7",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Prop_8",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Prop_8",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DateStamp",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DateStamp",
-											"type": "Int32"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "stg_supply_chain_X_ROGASKA_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "supply_chain_X_ROGASKA_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"folder": {
-					"name": "Supply Chain"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/BPIP_M02_sapbw_forecast_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "SAP_BW_IR_Capgemini",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "SAP BW - Demand Forecast"
-				},
-				"annotations": [],
-				"type": "RelationalTable",
-				"typeProperties": {}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/BPIP_M02_sapbw_sales_org_source')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "SAP_BW_IR_Capgemini",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "SAP BW - Demand Forecast"
-				},
-				"annotations": [],
-				"type": "RelationalTable",
-				"structure": [
-					{
-						"name": "[[0SALESORG].[LEVEL01].[20SALESORG]"
-					},
-					{
-						"name": "[[0SALESORG].[LEVEL01].[10SALESORG]"
-					},
-					{
-						"name": "[[Measures].[ZACCFC]"
-					}
-				],
-				"typeProperties": {}
 			},
 			"dependsOn": []
 		}
