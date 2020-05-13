@@ -1,6 +1,347 @@
 {
 	"name": "ROCE_Fact_Global_Product_Royalties",
 	"properties": {
+		"activities": [
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"description": "Taiwan data from DL to stg",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Copy fact table to ReportingProd db",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_Global_Product_Royalties_Fact_insert",
+				"description": "Create new Global_Product_Royalties_Fact table",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "truncate Fact_Global_Product_Royalties",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 5,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[supply_chain].[usp_Global_Product_Royalties_Fact_insert]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Copy fact table to ReportingProd db",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_Global_Product_Royalties_Fact_insert",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"queryTimeout": "02:00:00"
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "truncate table [supply_chain].[Fact_Inventory_and_Sales];",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "ProductKEY",
+									"type": "Int32"
+								},
+								"sink": {
+									"name": "ProductKEY",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"name": "Average Inventory",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "Average Inventory",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "Average Inventory Qty",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "Average Inventory Qty",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "GrossSales in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "GrossSales in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "NetSales in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "NetSales in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "Inv. NetSales in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "Inv. NetSales in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "Quantity",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "Quantity",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "StandardCosts in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "StandardCosts in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "NetSales HFM in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "NetSales HFM in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "NetSales Adjustments HFM in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "NetSales Adjustments HFM in EUR",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"name": "Gross Margin in EUR",
+									"type": "Decimal"
+								},
+								"sink": {
+									"name": "Gross Margin in EUR",
+									"type": "Decimal"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "supplychain_Fact_Inventory_and_Sales",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SC_Fact_inventory_and_Sales",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "truncate Fact_Global_Product_Royalties",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[TruncateTable]",
+					"storedProcedureParameters": {
+						"SchemaName": {
+							"value": "supply_chain",
+							"type": "String"
+						},
+						"TableName": {
+							"value": "Fact_Global_Product_Royalties",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "ROCE"
+		},
 		"annotations": []
 	}
 }
