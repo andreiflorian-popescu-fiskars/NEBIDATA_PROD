@@ -61189,6 +61189,424 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/HK_stg_DL_MANUAL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "dont run without checking the source!!!!",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"description": "Taiwan data from DL to stg",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp warehouse Hongkong",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "truncate stage table stg_Hongkong Sales",
+						"description": "truncate [stg_Hongkong].[sales_import]",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_Hongkong",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "Sales_import",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DL to stg_Hongkong Sales",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "truncate stage table stg_Hongkong Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Approval Sale Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unit Cost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unit_Cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Gross_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Net Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Net_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "QTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Total Sales Amount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency Rate",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency_Rate",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "T.Amount(HK)",
+											"type": "String"
+										},
+										"sink": {
+											"name": "T_Amount_HK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Band",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Band",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Hongkong_DL_to_stg_MANUAL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Hongkong_Sales_DW_MANUAL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "From DL to stg_hongkong Sales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL to stg_Hongkong Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_Hongkong].[usp_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp warehouse Hongkong",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "From DL to stg_hongkong Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_warehouse]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "HK"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/Hongkong_DL_to_stg_MANUAL')]",
+				"[concat(variables('factoryId'), '/datasets/Hongkong_Sales_DW_MANUAL')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/HK_stg_DL_sales_march2020_manual')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -84320,7 +84738,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "MDS_Dimensions",
+								"activity": "MDS_Dimensions_to_REPORTINGPROD",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -84426,6 +84844,27 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "MDS_Dimensions_to_REPORTINGPROD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MDS_Dimensions",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MDS_Dimensions_to_REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"folder": {
@@ -84439,7 +84878,8 @@
 				"[concat(variables('factoryId'), '/pipelines/MDS_from_DL_to_STG_1')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_Dimensions')]",
 				"[concat(variables('factoryId'), '/pipelines/MDS_from_MDS_to_DL_2')]",
-				"[concat(variables('factoryId'), '/pipelines/MDS_from_DL_to_STG_2')]"
+				"[concat(variables('factoryId'), '/pipelines/MDS_from_DL_to_STG_2')]",
+				"[concat(variables('factoryId'), '/pipelines/MDS_Dimensions_to_REPORTINGPROD')]"
 			]
 		},
 		{
@@ -176451,6 +176891,91 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Hongkong_DL_to_stg_MANUAL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "Copy of HongKongApril2020_Manual.csv",
+						"folderPath": "HongKong/2020AprilFix"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Approval Sale Date",
+						"type": "String"
+					},
+					{
+						"name": "Sales Date",
+						"type": "String"
+					},
+					{
+						"name": "IC Code",
+						"type": "String"
+					},
+					{
+						"name": "Customer Code",
+						"type": "String"
+					},
+					{
+						"name": "SKU Code",
+						"type": "String"
+					},
+					{
+						"name": "Unit Cost",
+						"type": "String"
+					},
+					{
+						"name": "Gross Price",
+						"type": "String"
+					},
+					{
+						"name": "Net Price",
+						"type": "String"
+					},
+					{
+						"name": "QTY",
+						"type": "String"
+					},
+					{
+						"name": "Total Sales Amount",
+						"type": "String"
+					},
+					{
+						"name": "Currency",
+						"type": "String"
+					},
+					{
+						"name": "Currency Rate",
+						"type": "String"
+					},
+					{
+						"name": "T.Amount(HK)",
+						"type": "String"
+					},
+					{
+						"name": "Band",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Hongkong_DL_to_stg_Sales')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -177048,6 +177573,84 @@
 					},
 					{
 						"name": "Postal_Code",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_Hongkong",
+					"table": "Sales_import"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Hongkong_Sales_DW_MANUAL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Approval_Sale_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sales_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IC_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SKU_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Unit_Cost",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Gross_Price",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Net_Price",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QTY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Total_Sales_Amount",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Currency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Currency_Rate",
+						"type": "nvarchar"
+					},
+					{
+						"name": "T_Amount_HK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Band",
 						"type": "nvarchar"
 					}
 				],
