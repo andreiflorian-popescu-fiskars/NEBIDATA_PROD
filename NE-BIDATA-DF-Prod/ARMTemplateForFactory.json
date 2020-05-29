@@ -40345,6 +40345,87 @@
 								}
 							]
 						}
+					},
+					{
+						"name": "MissingCustomers",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_SOP_Demand_Frc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "TRUNCATE TABLE [bpm].[MissingCustomers]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "SourceSystemKey",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "SourceSystemKey",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales in Entity Currency",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales in Entity Currency",
+											"type": "Decimal"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MissingCustomers_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MissingCustomers_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"folder": {
@@ -40358,6 +40439,8 @@
 				"[concat(variables('factoryId'), '/datasets/0E_HFM_EST_BUD_FACTS_DB')]",
 				"[concat(variables('factoryId'), '/datasets/BPM_FactSOPDemandFrc_DW')]",
 				"[concat(variables('factoryId'), '/datasets/BPM_FactSOPDemandFrc_DB')]",
+				"[concat(variables('factoryId'), '/datasets/MissingCustomers_DW')]",
+				"[concat(variables('factoryId'), '/datasets/MissingCustomers_DB')]",
 				"[concat(variables('factoryId'), '/datasets/BPM_FactNS_NIS_SCost_QTY_Delta_DW_out')]",
 				"[concat(variables('factoryId'), '/datasets/FactNS_NIS_SCost_QTY_Delta_DB')]",
 				"[concat(variables('factoryId'), '/datasets/BPM_FactNS_NIS_SCost_QTY_DW_out')]",
@@ -42745,6 +42828,27 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
+								"activity": "BPM_MissingCustomers",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPM_Fact_tables_to_REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM_MissingCustomers",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
 								"activity": "BPM FactProfitAndLoss",
 								"dependencyConditions": [
 									"Succeeded"
@@ -42772,7 +42876,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
-								"referenceName": "BPM_Fact_tables_to_REPORTINGPROD",
+								"referenceName": "BPM_MissingCustomers",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -42793,7 +42897,44 @@
 				"[concat(variables('factoryId'), '/pipelines/HFM_Reconciliation_from_DL_to_STG')]",
 				"[concat(variables('factoryId'), '/pipelines/BPM_FactBud_Est_Frc')]",
 				"[concat(variables('factoryId'), '/pipelines/BPM_FactSOPDemandFrc')]",
-				"[concat(variables('factoryId'), '/pipelines/BPM_Fact_tables_to_REPORTINGPROD')]"
+				"[concat(variables('factoryId'), '/pipelines/BPM_Fact_tables_to_REPORTINGPROD')]",
+				"[concat(variables('factoryId'), '/pipelines/BPM_MissingCustomers')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/BPM_MissingCustomers')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_MissingCustomers",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_MissingCustomers]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -219646,6 +219787,86 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MissingCustomers_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "SourceSystemKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NetSales in Entity Currency",
+						"type": "decimal",
+						"precision": 10,
+						"scale": 3
+					}
+				],
+				"typeProperties": {
+					"schema": "bpm",
+					"table": "MissingCustomers"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MissingCustomers_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Business Performance"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "SourceSystemKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NetSales in Entity Currency",
+						"type": "decimal",
+						"precision": 10,
+						"scale": 3
+					}
+				],
+				"typeProperties": {
+					"schema": "bpm",
+					"table": "MissingCustomers"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
