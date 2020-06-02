@@ -1,0 +1,319 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/SC_Fact_Inventory_and_Sales_2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "NOTICE! There are two sales_fact -sales with different kind of \"where\" filters (\"usp_Fact_Inventory_and_Sales\" and \"usp_Fact_Inventory_and_Sales_2\")",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "supply_chain.FactSupplyChainInventory",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy fact table to ReportingProd db",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Inventory_and_Sales_2",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Inventory_and_Sales_2]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy fact table to ReportingProd db",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Inventory_and_Sales_2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [supply_chain].[Fact_Inventory_and_Sales_2];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DateKey",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Inv. NetSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Inv. NetSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross Margin in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Gross Margin in EUR",
+											"type": "Decimal"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "supplychain_Fact_Inventory_and_Sales_2",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SC_Fact_inventory_and_Sales_2",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Supply Chain/Inventory_and_Sales"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		}
+	]
+}
