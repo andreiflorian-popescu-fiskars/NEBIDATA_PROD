@@ -13,6 +13,83 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Jest')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Data from ECC DL to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer",
+								"enableCompression": false
+							},
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"OBJNR": "OBJNR",
+									"STAT": "STAT",
+									"INACT": "INACT",
+									"CHGNR": "CHGNR"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Jest_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_Jest",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/KNA1_DL_to_DB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -8214,352 +8291,6 @@
 										"referenceName": "REPORTINGDEV",
 										"type": "LinkedServiceReference"
 									}
-								}
-							]
-						}
-					}
-				],
-				"folder": {
-					"name": "PRICAT"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/ProductCatalog_Fetch_from_iPaaS')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Truncate stg table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[TruncateTable]",
-							"storedProcedureParameters": {
-								"SchemaName": {
-									"value": "stg_ECC",
-									"type": "String"
-								},
-								"TableName": {
-									"value": "Jason_iPaaS_in",
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "Truncate stg table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [customer_datashare].[Product_Catalog_Control] "
-							},
-							"dataset": {
-								"referenceName": "iPaaS_in_Fields",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "ForEach_Combination",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
-								"type": "Expression"
-							},
-							"isSequential": false,
-							"batchCount": 2,
-							"activities": [
-								{
-									"name": "Copy_Data_From_iPaaS",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "7.00:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "RestSource",
-											"httpRequestTimeout": "00:01:40",
-											"requestInterval": "00.00:00:00.010"
-										},
-										"sink": {
-											"type": "AzureDataLakeStoreSink"
-										},
-										"enableStaging": false
-									},
-									"inputs": [
-										{
-											"referenceName": "RestCustomerDataShare",
-											"type": "DatasetReference",
-											"parameters": {
-												"UrlParam": "@item().UrlParam"
-											}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "iPaaS_in_ProductCatalog_Sink",
-											"type": "DatasetReference",
-											"parameters": {
-												"Filename": "@item().Filename"
-											}
-										}
-									]
-								},
-								{
-									"name": "sink json and identitity data to db",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy_Data_From_iPaaS",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "7.00:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "AzureDataLakeStoreSource",
-											"recursive": true
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": {
-												"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,'''')}",
-												"type": "Expression"
-											},
-											"sqlWriterStoredProcedureName": "[[adf_process].[usp_ADFInsertIntoProciPAASJsonData_for_ProductCatalog]",
-											"sqlWriterTableType": "adf_process.iPAASAssortmentJson",
-											"storedProcedureParameters": {
-												"Customer": {
-													"type": "String",
-													"value": {
-														"value": "@item().Customer",
-														"type": "Expression"
-													}
-												},
-												"DistributionChannel": {
-													"type": "String",
-													"value": {
-														"value": "@item().DistributionChannel",
-														"type": "Expression"
-													}
-												},
-												"PipeLineName": {
-													"type": "String",
-													"value": {
-														"value": "@pipeline().Pipeline",
-														"type": "Expression"
-													}
-												},
-												"SalesOrganization": {
-													"type": "String",
-													"value": {
-														"value": "@item().SalesOrganization",
-														"type": "Expression"
-													}
-												}
-											}
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "Json"
-													},
-													"sink": {
-														"name": "JsonData",
-														"type": "String"
-													}
-												}
-											]
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "DL_to_stg_ProductCatalog_Json",
-											"type": "DatasetReference",
-											"parameters": {
-												"Filename": "@item().Filename"
-											}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "ReportingDB_AzureSqlTable",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "parsed json from db to dw",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "sink json and identitity data to db",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "7.00:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "AzureSqlSource",
-											"sqlReaderQuery": {
-												"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData_for_ProductCatalog where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,\n''')\nselect ''', item().Customer, ''' as Customer, ''', item().SalesOrganization, ''' as SalesOrganization, ''', \nitem().DistributionChannel, ''' as DistributionChannel ,\njson_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}",
-												"type": "Expression"
-											}
-										},
-										"sink": {
-											"type": "SqlDWSink"
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "Customer"
-													},
-													"sink": {
-														"name": "Customer",
-														"type": "String"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesOrganization"
-													},
-													"sink": {
-														"name": "SalesOrganization",
-														"type": "String"
-													}
-												},
-												{
-													"source": {
-														"name": "DistributionChannel"
-													},
-													"sink": {
-														"name": "DistributionChannel",
-														"type": "String"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductId",
-														"type": "String"
-													},
-													"sink": {
-														"name": "Product",
-														"type": "String"
-													}
-												},
-												{
-													"source": {
-														"name": "Plc",
-														"type": "String"
-													},
-													"sink": {
-														"name": "Plc",
-														"type": "String"
-													}
-												},
-												{
-													"source": {
-														"name": "date",
-														"type": "String"
-													},
-													"sink": {
-														"name": "Date",
-														"type": "String"
-													}
-												}
-											]
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "AzureSqlTable1",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "Ipaas_in_from_DB",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
 								}
 							]
 						}
