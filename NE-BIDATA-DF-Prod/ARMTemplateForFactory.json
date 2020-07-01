@@ -116210,6 +116210,392 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SC_Fact_Retail_Inventory_and_Sales')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "supply_chain.FactSupplyChainInventory",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy fact table to ReportingProd db",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Sales_and_Customer_TEMP",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_Sales_Preload",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Sales_and_Customer_TEMP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy fact table to ReportingProd db",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [supply_chain].[Fact_Retail_Inventory_and_Sales];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CustomerKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Inventory Value",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Inventory Value",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Inventory Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Inventory Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Sales Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Supplychain_Fact_Retail_Inventory_and_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SC_Fact_Retail_Inventory_and_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_Sales_Preload",
+						"description": "PRELOAD inventory + sales to separate temp tables",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_Sales_Preload]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_storagelocation_TEMP",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Sales_and_Customer_TEMP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_storagelocation_TEMP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_Sales",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_storagelocation_TEMP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Supply Chain/Inventory_and_Sales"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/datasets/Supplychain_Fact_Retail_Inventory_and_Sales')]",
+				"[concat(variables('factoryId'), '/datasets/SC_Fact_Retail_Inventory_and_Sales')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SC_Inventory_MASTER')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -234241,6 +234627,97 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SC_Fact_Retail_Inventory_and_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "Datekey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "CustomerKey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Quantity_Inv_Sum",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "Value_Inv_RCUR_Sum",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "GrossSales in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "Quantity_Sales_Sum",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "StandardCosts in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales HFM in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales Adjustments HFM in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "Gross Margin in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "Fact_Retail_Inventory_and_Sales"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SC_Fact_inventory_and_Sales')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -236161,6 +236638,91 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Supplychain_Fact_Retail_Inventory_and_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Productkey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Datekey",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GlobalcustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Inventory value",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "Inventory Quantity",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "GrossSales in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "Sales Quantity",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "StandardCosts in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales HFM in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					},
+					{
+						"name": "NetSales Adjustments HFM in EUR",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 4
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "Fact_Retail_Inventory_and_Sales"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
