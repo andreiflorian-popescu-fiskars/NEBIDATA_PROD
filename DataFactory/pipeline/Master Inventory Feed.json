@@ -3,187 +3,6 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Get Trade Files Metadata",
-				"type": "GetMetadata",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Inventory_Feed_Trade_Files",
-						"type": "DatasetReference"
-					},
-					"fieldList": [
-						"childItems",
-						"childItems"
-					],
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings"
-					},
-					"formatSettings": {
-						"type": "DelimitedTextReadSettings"
-					}
-				}
-			},
-			{
-				"name": "Get Ecom Files Metadata",
-				"type": "GetMetadata",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Inventory_Feed_Ecom_Files",
-						"type": "DatasetReference"
-					},
-					"fieldList": [
-						"childItems",
-						"childItems"
-					],
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings"
-					},
-					"formatSettings": {
-						"type": "DelimitedTextReadSettings"
-					}
-				}
-			},
-			{
-				"name": "If Folders Contain Files",
-				"type": "IfCondition",
-				"dependsOn": [
-					{
-						"activity": "Inventory_Feed_Update_Error_Control",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@or(greater(length(activity('Get Ecom Files Metadata').output.childitems), 0 ), greater(length(activity('Get Trade Files Metadata').output.childitems), 0 ))",
-						"type": "Expression"
-					},
-					"ifTrueActivities": [
-						{
-							"name": "IPaaS Products",
-							"type": "ExecutePipeline",
-							"dependsOn": [],
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "CustomerDataShare_iPaaS",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true
-							}
-						},
-						{
-							"name": "IBM_iPaaS_In",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "IPaaS Products",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "IBM_iPaaS_In",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true
-							}
-						},
-						{
-							"name": "Inventory Feed Calculations",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "IBM_iPaaS_In",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "Inventory_feed_calculations",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true
-							}
-						}
-					]
-				}
-			},
-			{
-				"name": "Inventory_Feed_Update_Error_Control",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "Get Ecom Files Metadata",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "Get Trade Files Metadata",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[customer_datashare].[Inventory_Feed_Update_Error_Control]",
-					"storedProcedureParameters": {
-						"EcomFilesLength": {
-							"value": {
-								"value": "@length(activity('Get Ecom Files Metadata').output.childitems)",
-								"type": "Expression"
-							},
-							"type": "Int32"
-						},
-						"TradeFilesLength": {
-							"value": {
-								"value": "@length(activity('Get Trade Files Metadata').output.childitems)",
-								"type": "Expression"
-							},
-							"type": "Int32"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				}
-			},
-			{
 				"name": "If Condition1",
 				"type": "IfCondition",
 				"dependsOn": [
@@ -202,6 +21,106 @@
 					},
 					"ifTrueActivities": [
 						{
+							"name": "Delete_old_Inventory_Feed_files",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "CDS data to files",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "Deleting_Old_Inventory_Feed_Files",
+									"type": "DatasetReference"
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true,
+									"modifiedDatetimeEnd": {
+										"value": "@{adddays(utcnow(),-7)}",
+										"type": "Expression"
+									},
+									"wildcardFileName": "*.txt"
+								}
+							}
+						},
+						{
+							"name": "Delete_old_Trade_files",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "CDS data to files",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "Deleting_Old_IBM_iPaaS_Trade_files",
+									"type": "DatasetReference"
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true,
+									"wildcardFileName": "*.csv"
+								}
+							}
+						},
+						{
+							"name": "Delete_old_Ecom_files",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "CDS data to files",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "Deleting_Old_IBM_iPaaS_Ecom_files",
+									"type": "DatasetReference"
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true,
+									"wildcardFileName": "*.csv"
+								}
+							}
+						},
+						{
 							"name": "CDS data to files",
 							"type": "ExecutePipeline",
 							"dependsOn": [],
@@ -218,116 +137,9 @@
 				}
 			},
 			{
-				"name": "Delete_old_Inventory_Feed_files",
-				"type": "Delete",
-				"dependsOn": [
-					{
-						"activity": "If Condition1",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Deleting_Old_Inventory_Feed_Files",
-						"type": "DatasetReference"
-					},
-					"enableLogging": false,
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings",
-						"recursive": true,
-						"modifiedDatetimeEnd": {
-							"value": "@{adddays(utcnow(),-7)}",
-							"type": "Expression"
-						},
-						"wildcardFileName": "*.txt"
-					}
-				}
-			},
-			{
-				"name": "Delete_old_Trade_files",
-				"type": "Delete",
-				"dependsOn": [
-					{
-						"activity": "If Condition1",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Deleting_Old_IBM_iPaaS_Trade_files",
-						"type": "DatasetReference"
-					},
-					"enableLogging": false,
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings",
-						"recursive": true,
-						"wildcardFileName": "*.csv"
-					}
-				}
-			},
-			{
-				"name": "Delete_old_Ecom_files",
-				"type": "Delete",
-				"dependsOn": [
-					{
-						"activity": "If Condition1",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Deleting_Old_IBM_iPaaS_Ecom_files",
-						"type": "DatasetReference"
-					},
-					"enableLogging": false,
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings",
-						"recursive": true,
-						"wildcardFileName": "*.csv"
-					}
-				}
-			},
-			{
 				"name": "Lookup_Inventory_Feed_Quantity_Errors",
 				"type": "Lookup",
-				"dependsOn": [
-					{
-						"activity": "If Folders Contain Files",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -346,6 +158,79 @@
 						"type": "DatasetReference"
 					},
 					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "IPaaS Products",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Check iPaas Input File Count",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "CustomerDataShare_iPaaS",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "IBM_iPaaS_In",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "IPaaS Products",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "IBM_iPaaS_In",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Inventory Feed Calculations",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "IBM_iPaaS_In",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Inventory_feed_calculations",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Check iPaas Input File Count",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Inventory_Feed_Check_File_Counts",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
 				}
 			}
 		],
