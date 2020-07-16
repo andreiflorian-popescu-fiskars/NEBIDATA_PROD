@@ -84,7 +84,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Check iPaas Input File Count",
+						"activity": "If iPaas Input Files Exists",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -134,19 +134,6 @@
 				"typeProperties": {
 					"pipeline": {
 						"referenceName": "Inventory_feed_calculations",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "Check iPaas Input File Count",
-				"type": "ExecutePipeline",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Inventory_Feed_Check_File_Counts",
 						"type": "PipelineReference"
 					},
 					"waitOnCompletion": true
@@ -297,6 +284,159 @@
 				"linkedServiceName": {
 					"referenceName": "AzureSqlDWLowPriority",
 					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Get Trade Files Metadata",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "Inventory_Feed_Trade_Files",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems",
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureDataLakeStoreReadSettings"
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Get Ecom Files Metadata",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "Inventory_Feed_Ecom_Files",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems",
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureDataLakeStoreReadSettings"
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Inventory_Feed_Update_Error_Control",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Get Ecom Files Metadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Get Trade Files Metadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[customer_datashare].[Inventory_Feed_Update_Error_Control]",
+					"storedProcedureParameters": {
+						"EcomFilesLength": {
+							"value": {
+								"value": "@length(activity('Get Ecom Files Metadata').output.childitems)",
+								"type": "Expression"
+							},
+							"type": "Int32"
+						},
+						"TradeFilesLength": {
+							"value": {
+								"value": "@length(activity('Get Trade Files Metadata').output.childitems)",
+								"type": "Expression"
+							},
+							"type": "Int32"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "If iPaas Input Files Exists",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Inventory_Feed_Update_Error_Control",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@or(greater(length(activity('Get Ecom Files Metadata').output.childitems), 0 ), greater(length(activity('Get Trade Files Metadata').output.childitems), 0 ))",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Fail_Pipeline_For_iPaas_Input_Files_Missing",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": "select fail_pipeline_run_on_first_step",
+									"queryTimeout": "02:00:00"
+								},
+								"dataset": {
+									"referenceName": "Inventory_Feed_Error_Control",
+									"type": "DatasetReference"
+								},
+								"firstRowOnly": false
+							}
+						}
+					]
 				}
 			}
 		],
