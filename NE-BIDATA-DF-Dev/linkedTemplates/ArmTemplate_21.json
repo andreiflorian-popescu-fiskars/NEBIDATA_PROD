@@ -13,6 +13,606 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Pricat_to_Files_Delta')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values_from Control_Table",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select customer,SalesOrganization,DistributionChannel,customer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'_Delta.json' as Filename from [customer_datashare].[Product_Catalog_Control] order by customer,SalesOrganization,DistributionChannel",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values_from Control_Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values_from Control_Table').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "Making_the_Individual_Files_for_PRICAT",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": "[[customer_datashare].[PRICAT_ControlCalculation_Delta_Files]",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@{item().customer}",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@{item().DistributionChannel}",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@{item().SalesOrganization}",
+														"type": "Expression"
+													}
+												}
+											},
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"quoteAllText": true
+											}
+										},
+										"enableStaging": false,
+										"enableSkipIncompatibleRow": false
+									},
+									"inputs": [
+										{
+											"referenceName": "CDS_DW_Out",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "PRICAT_Json_Delta_Files",
+											"type": "DatasetReference",
+											"parameters": {
+												"FileName": {
+													"value": "@{item().Filename}",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Updating_File_Name_to_Control_Table",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[SAP_ECC].[Product_Catalog_Control_Update_FileName_Delta]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Updating_File_Name_to_Control_Table_REPORTINGDEV",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Making_the_Individual_Files_for_PRICAT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Control_Update_FileName_Delta]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "REPORTINGDEV",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ProductCatalog_Fetch_from_iPaaS')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Truncate stg table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_ECC",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "Jason_iPaaS_in",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Truncate stg table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [customer_datashare].[Product_Catalog_Control] ",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_Fields",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_Combination",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 2,
+							"activities": [
+								{
+									"name": "Copy_Data_From_iPaaS",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010"
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "RestCustomerDataShare",
+											"type": "DatasetReference",
+											"parameters": {
+												"UrlParam": "@item().UrlParam"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "iPaaS_in_ProductCatalog_Sink",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									]
+								},
+								{
+									"name": "sink json and identitity data to db",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy_Data_From_iPaaS",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureDataLakeStoreSource",
+											"recursive": true
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,'''')}",
+												"type": "Expression"
+											},
+											"sqlWriterStoredProcedureName": "[[adf_process].[usp_ADFInsertIntoProciPAASJsonData_for_ProductCatalog]",
+											"sqlWriterTableType": "adf_process.iPAASAssortmentJson",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@item().Customer",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@item().DistributionChannel",
+														"type": "Expression"
+													}
+												},
+												"PipeLineName": {
+													"type": "String",
+													"value": {
+														"value": "@pipeline().Pipeline",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@item().SalesOrganization",
+														"type": "Expression"
+													}
+												}
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Json"
+													},
+													"sink": {
+														"name": "JsonData",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "DL_to_stg_ProductCatalog_Json",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ReportingDB_AzureSqlTable",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "parsed json from db to dw",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "sink json and identitity data to db",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData_for_ProductCatalog where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,\n''')\nselect ''', item().Customer, ''' as Customer, ''', item().SalesOrganization, ''' as SalesOrganization, ''', \nitem().DistributionChannel, ''' as DistributionChannel ,\njson_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}",
+												"type": "Expression"
+											},
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "SqlDWSink"
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Customer"
+													},
+													"sink": {
+														"name": "Customer",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SalesOrganization"
+													},
+													"sink": {
+														"name": "SalesOrganization",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DistributionChannel"
+													},
+													"sink": {
+														"name": "DistributionChannel",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ProductId",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Product",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Plc",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Plc",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "date",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Date",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable1",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "Ipaas_in_from_DB",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/STG_SAP_ECC_EBAN')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -8713,649 +9313,6 @@
 								"parameters": {}
 							}
 						]
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/TR_Sales_2"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/VBPA_WE_SAP_to_DB')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "VBPA_WE_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "VBPA_WE_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": false,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_ecc].[vbpa_we]\n"
-							},
-							"enableStaging": false,
-							"enableSkipIncompatibleRow": true,
-							"redirectIncompatibleRowSettings": {
-								"linkedServiceName": {
-									"referenceName": "DataLakeStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "SAP-ECC/SAP_ECC_error_rows"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "POSNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "POSNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PARVW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PARVW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KUNNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KUNNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRDA",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRDA",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "VBPA_WE_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "VBPA_WE_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "VBPA_WE_SAP_to_DL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "Development/SAP ECC Aecorsoft/VBPA_WE.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": null,
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					},
-					{
-						"name": "VBPA_WE_stg_to_DW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "VBPA_WE_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_ECC].[stg_DW_VBPA_WE]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "VBPA_WE_DW_to_DB",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "VBPA_WE_stg_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [Partition_Switch].[VBPA_WE_LOAD]",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "POSNR",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "POSNR",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "PARVW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PARVW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KUNNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KUNNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRDA",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRDA",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "VBPA_WE_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "VBPA_WE_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Partition_Switch_VBPA_WE",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "VBPA_WE_DW_to_DB",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_VBPA_WE]"
-						},
-						"linkedServiceName": {
-							"referenceName": "REPORTINGDEV",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/TR_Sales_2"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/VBPA_ZS_SAP_to_DB')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "VBPA_ZS_stg_to_DW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "VBPA_ZS_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_ECC].[stg_DW_VBPA_ZS]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "VBPA_ZS_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "VBPA_ZS_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": false,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_ECC].[VBPA_ZS]",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"enableSkipIncompatibleRow": true,
-							"redirectIncompatibleRowSettings": {
-								"linkedServiceName": {
-									"referenceName": "DataLakeStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "SAP-ECC/SAP_ECC_error_rows"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "POSNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "POSNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PARVW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PARVW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KUNNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KUNNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRNR",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "VBPA_ZS_DL_FULL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "VBPA_ZS_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "VBPA_ZS_DW_to_DB",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "VBPA_ZS_stg_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [Partition_Switch].[VBPA_ZS_LOAD]",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "POSNR",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "POSNR",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "PARVW",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PARVW",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KUNNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KUNNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ADRNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ADRNR",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "VBPA_ZS_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "VBPA_ZS_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "VBPA_ZS_SAP_to_DL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "Development/SAP ECC Aecorsoft/VBPA_ZS.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": null,
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					},
-					{
-						"name": "Partition_Switch_VBPA_ZS",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "VBPA_ZS_DW_to_DB",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_VBPA_ZS]"
-						},
-						"linkedServiceName": {
-							"referenceName": "REPORTINGDEV",
-							"type": "LinkedServiceReference"
-						}
 					}
 				],
 				"folder": {
