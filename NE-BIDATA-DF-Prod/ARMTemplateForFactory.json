@@ -127662,6 +127662,157 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_IC_Filters')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Taiwan IC Cust Filter",
+						"description": "truncate table [stg_rogaska].[ICCustFilter];",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_taiwan].[ICCustFilter];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Local Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local Customer Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ICCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Intercompany",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Intercompany",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "TaiwanCustIC_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "TaiwanCustIC_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "DeleteNULLsFromTable",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Taiwan IC Cust Filter",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[DeleteNULLsFromTable]",
+							"storedProcedureParameters": {
+								"Filter": {
+									"value": "[[LocalCustomerCode]",
+									"type": "String"
+								},
+								"SchemaName": {
+									"value": "[[stg_taiwan]",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "[[ICCustFilter]",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Taiwan"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/TaiwanCustIC_DL')]",
+				"[concat(variables('factoryId'), '/datasets/TaiwanCustIC_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Taiwan_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -127725,7 +127876,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "TAIWAN_stg_DL",
+								"activity": "TAIWAN_IC_Filter",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -127804,6 +127955,27 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "TAIWAN_IC_Filter",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TAIWAN_stg_DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Taiwan_IC_Filters",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"folder": {
@@ -127814,7 +127986,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
 				"[concat(variables('factoryId'), '/pipelines/TAIWAN_stg_ftp')]",
-				"[concat(variables('factoryId'), '/pipelines/TAIWAN_stg_DL')]"
+				"[concat(variables('factoryId'), '/pipelines/TAIWAN_stg_DL')]",
+				"[concat(variables('factoryId'), '/pipelines/Taiwan_IC_Filters')]"
 			]
 		},
 		{
@@ -237998,6 +238171,76 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TaiwanCustIC_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "203_IC_CUST_FILTER_LIST.txt",
+						"folderPath": "BusinessPerformance/Sourcefiles/IC Filter lists"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TaiwanCustIC_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "LocalCustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LocalCustomerName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ICCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Intercompany",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_taiwan",
+					"table": "ICCustFilter"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
