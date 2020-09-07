@@ -50795,6 +50795,289 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Cross_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG_ftp",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DataLakeArchiveAndCleaning",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_STG_ftp",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "STG_merge_tables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_ftp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_STG_merge_tables",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "FactCrossDailySales",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossDailySales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "FactCrossDailySales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossMonthlyAverageCost",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossSales Birst",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "FactCrossInventory Birst",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FactCrossMonthlyAverageCost",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossMonthlyAverageCost",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "FactCrossSales Birst",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossSales_for_Birst",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "DataLakeArchiveAndCleaning",
+						"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup\nand empty dailydata folder",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_DataLakeArchiveAndCleaning",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "FactCrossInventory Birst",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG_merge_tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Cross_FactCrossInventory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_STG_ftp')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_STG_merge_tables')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossDailySales')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossMonthlyAverageCost')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossSales_for_Birst')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_DataLakeArchiveAndCleaning')]",
+				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossInventory')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_STG_ftp')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -62055,7 +62338,7 @@
 							}
 						},
 						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
+							"referenceName": "AzureSqlDWLowPriority",
 							"type": "LinkedServiceReference"
 						}
 					},
@@ -62098,7 +62381,7 @@
 							}
 						},
 						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
+							"referenceName": "AzureSqlDWLowPriority",
 							"type": "LinkedServiceReference"
 						}
 					},
@@ -62115,7 +62398,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 5,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -62177,7 +62460,7 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
 				"[concat(variables('factoryId'), '/datasets/HK_ftp_to_DL')]",
 				"[concat(variables('factoryId'), '/datasets/HK_to_DL')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
@@ -168596,6 +168879,50 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Bomwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "ComponentProductCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[bomwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_Bomwf_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -168754,6 +169081,66 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Custdscwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "CustomerNumber",
+						"type": "String"
+					},
+					{
+						"name": "CustomerName",
+						"type": "String"
+					},
+					{
+						"name": "SalesmanCode",
+						"type": "String"
+					},
+					{
+						"name": "SalesmanName",
+						"type": "String"
+					},
+					{
+						"name": "SalesGroup",
+						"type": "String"
+					},
+					{
+						"name": "SalesGroupName",
+						"type": "String"
+					},
+					{
+						"name": "Channel",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[custdscwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -169115,6 +169502,186 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Masterwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_2",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "Prop_4",
+						"type": "String"
+					},
+					{
+						"name": "ProductDescription",
+						"type": "String"
+					},
+					{
+						"name": "Prop_6",
+						"type": "String"
+					},
+					{
+						"name": "Prop_7",
+						"type": "String"
+					},
+					{
+						"name": "CurrentAverageCost",
+						"type": "String"
+					},
+					{
+						"name": "Prop_9",
+						"type": "String"
+					},
+					{
+						"name": "Prop_10",
+						"type": "String"
+					},
+					{
+						"name": "Prop_11",
+						"type": "String"
+					},
+					{
+						"name": "Prop_12",
+						"type": "String"
+					},
+					{
+						"name": "Prop_13",
+						"type": "String"
+					},
+					{
+						"name": "Prop_14",
+						"type": "String"
+					},
+					{
+						"name": "Prop_15",
+						"type": "String"
+					},
+					{
+						"name": "TotalModelStockQty",
+						"type": "String"
+					},
+					{
+						"name": "Prop_17",
+						"type": "String"
+					},
+					{
+						"name": "Prop_18",
+						"type": "String"
+					},
+					{
+						"name": "Prop_19",
+						"type": "String"
+					},
+					{
+						"name": "StockCategory",
+						"type": "String"
+					},
+					{
+						"name": "SalesStockStatus",
+						"type": "String"
+					},
+					{
+						"name": "Prop_22",
+						"type": "String"
+					},
+					{
+						"name": "Prop_23",
+						"type": "String"
+					},
+					{
+						"name": "RecommendedWholesalesSellingPrice",
+						"type": "String"
+					},
+					{
+						"name": "RecommendedRetailSellingPrice",
+						"type": "String"
+					},
+					{
+						"name": "Prop_26",
+						"type": "String"
+					},
+					{
+						"name": "GroupCodeAndDescription",
+						"type": "String"
+					},
+					{
+						"name": "PatternCodeAndDescription",
+						"type": "String"
+					},
+					{
+						"name": "ItemCodeAndDescription",
+						"type": "String"
+					},
+					{
+						"name": "Prop_30",
+						"type": "String"
+					},
+					{
+						"name": "Prop_31",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierCode",
+						"type": "String"
+					},
+					{
+						"name": "BarCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_35",
+						"type": "String"
+					},
+					{
+						"name": "Prop_36",
+						"type": "String"
+					},
+					{
+						"name": "Prop_37",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[masterwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -169572,6 +170139,78 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Purordwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "PONumber",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "OrderDate",
+						"type": "String"
+					},
+					{
+						"name": "ExpectedDeliveryDate",
+						"type": "String"
+					},
+					{
+						"name": "OrderQty",
+						"type": "String"
+					},
+					{
+						"name": "SupplierCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_8",
+						"type": "String"
+					},
+					{
+						"name": "Prop_9",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[purordwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_Purordwf_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -169749,6 +170388,62 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Recdwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "QtyReceived",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "InvoiceNumber",
+						"type": "String"
+					},
+					{
+						"name": "Prop_5",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[recdwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -169954,6 +170649,102 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Retsohwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "ProductCode",
+						"type": "String"
+					},
+					{
+						"name": "ProductDescription",
+						"type": "String"
+					},
+					{
+						"name": "LocationCode",
+						"type": "String"
+					},
+					{
+						"name": "LocationType",
+						"type": "String"
+					},
+					{
+						"name": "LocationBranch",
+						"type": "String"
+					},
+					{
+						"name": "LocationDescription",
+						"type": "String"
+					},
+					{
+						"name": "Date",
+						"type": "String"
+					},
+					{
+						"name": "StockOnHand",
+						"type": "String"
+					},
+					{
+						"name": "StockOnHand_Multiplied_By_CurrentCost",
+						"type": "String"
+					},
+					{
+						"name": "ProductGroup",
+						"type": "String"
+					},
+					{
+						"name": "ProductPattern",
+						"type": "String"
+					},
+					{
+						"name": "ExternalLocation",
+						"type": "String"
+					},
+					{
+						"name": "BarCode",
+						"type": "String"
+					},
+					{
+						"name": "Department",
+						"type": "String"
+					},
+					{
+						"name": "filler1",
+						"type": "String"
+					},
+					{
+						"name": "filler2",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[retsohwf_import_v2]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -170266,6 +171057,66 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Saleswf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "RetailAccountNumber",
+						"type": "String"
+					},
+					{
+						"name": "Prop_3",
+						"type": "String"
+					},
+					{
+						"name": "SalesQtyRetail",
+						"type": "String"
+					},
+					{
+						"name": "SalesValueRetail",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_7",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[saleswf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_Saleswf_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -170478,6 +171329,66 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Slsordwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "OrderNumber",
+						"type": "String"
+					},
+					{
+						"name": "DatePlaced",
+						"type": "String"
+					},
+					{
+						"name": "ExpectedDeliveryDate",
+						"type": "String"
+					},
+					{
+						"name": "OrderQty",
+						"type": "String"
+					},
+					{
+						"name": "CustomerAccountNumber",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[slsordwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_Slsordwf_FTP_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -170652,6 +171563,66 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Stkintwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "AIProductCode",
+						"type": "String"
+					},
+					{
+						"name": "PONumber",
+						"type": "String"
+					},
+					{
+						"name": "OrderDate",
+						"type": "String"
+					},
+					{
+						"name": "ExpectedDeliveryDate",
+						"type": "String"
+					},
+					{
+						"name": "QtyOutstanding",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "CustomerPONumber",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[stkintwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -170854,6 +171825,94 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Cross_Stockwf_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Cross"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"structure": [
+					{
+						"name": "DivisionCode",
+						"type": "String"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "String"
+					},
+					{
+						"name": "WarehouseStockQty",
+						"type": "String"
+					},
+					{
+						"name": "QtyForPO",
+						"type": "String"
+					},
+					{
+						"name": "Prop_4",
+						"type": "String"
+					},
+					{
+						"name": "Prop_5",
+						"type": "String"
+					},
+					{
+						"name": "Prop_6",
+						"type": "String"
+					},
+					{
+						"name": "Prop_7",
+						"type": "String"
+					},
+					{
+						"name": "Prop_8",
+						"type": "String"
+					},
+					{
+						"name": "Prop_9",
+						"type": "String"
+					},
+					{
+						"name": "AuProductCode",
+						"type": "String"
+					},
+					{
+						"name": "Prop_11",
+						"type": "String"
+					},
+					{
+						"name": "Prop_12",
+						"type": "String"
+					},
+					{
+						"name": "StockQtyOutlets",
+						"type": "String"
+					},
+					{
+						"name": "StockQtyConcessions",
+						"type": "String"
+					},
+					{
+						"name": "DateStamp",
+						"type": "String"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_cross].[stockwf_import]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -243898,1065 +244957,6 @@
 				"typeProperties": {}
 			},
 			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_MASTER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG_ftp",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "DataLakeArchiveAndCleaning",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_STG_ftp",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "STG_merge_tables",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "STG_ftp",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_STG_merge_tables",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "FactCrossDailySales",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "STG_merge_tables",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_FactCrossDailySales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "FactCrossDailySales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "FactCrossMonthlyAverageCost",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "FactCrossSales Birst",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "FactCrossInventory Birst",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "FactCrossMonthlyAverageCost",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "STG_merge_tables",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_FactCrossMonthlyAverageCost",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "FactCrossSales Birst",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "STG_merge_tables",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_FactCrossSales_for_Birst",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DataLakeArchiveAndCleaning",
-						"description": "Copy all files from \\crossdata\\dailydata to \\crossdata\\dailydata_backup\nand empty dailydata folder",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_DataLakeArchiveAndCleaning",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "FactCrossInventory Birst",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "STG_merge_tables",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Cross_FactCrossInventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_STG_ftp')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_STG_merge_tables')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossDailySales')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossMonthlyAverageCost')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossSales_for_Birst')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_DataLakeArchiveAndCleaning')]",
-				"[concat(variables('factoryId'), '/pipelines/Cross_FactCrossInventory')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Bomwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "ComponentProductCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[bomwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Custdscwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "CustomerNumber",
-						"type": "String"
-					},
-					{
-						"name": "CustomerName",
-						"type": "String"
-					},
-					{
-						"name": "SalesmanCode",
-						"type": "String"
-					},
-					{
-						"name": "SalesmanName",
-						"type": "String"
-					},
-					{
-						"name": "SalesGroup",
-						"type": "String"
-					},
-					{
-						"name": "SalesGroupName",
-						"type": "String"
-					},
-					{
-						"name": "Channel",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[custdscwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Purordwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "PONumber",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "OrderDate",
-						"type": "String"
-					},
-					{
-						"name": "ExpectedDeliveryDate",
-						"type": "String"
-					},
-					{
-						"name": "OrderQty",
-						"type": "String"
-					},
-					{
-						"name": "SupplierCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_8",
-						"type": "String"
-					},
-					{
-						"name": "Prop_9",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[purordwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Saleswf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "RetailAccountNumber",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "SalesQtyRetail",
-						"type": "String"
-					},
-					{
-						"name": "SalesValueRetail",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[saleswf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Slsordwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "OrderNumber",
-						"type": "String"
-					},
-					{
-						"name": "DatePlaced",
-						"type": "String"
-					},
-					{
-						"name": "ExpectedDeliveryDate",
-						"type": "String"
-					},
-					{
-						"name": "OrderQty",
-						"type": "String"
-					},
-					{
-						"name": "CustomerAccountNumber",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[slsordwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Stockwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "WarehouseStockQty",
-						"type": "String"
-					},
-					{
-						"name": "QtyForPO",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "Prop_8",
-						"type": "String"
-					},
-					{
-						"name": "Prop_9",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_11",
-						"type": "String"
-					},
-					{
-						"name": "Prop_12",
-						"type": "String"
-					},
-					{
-						"name": "StockQtyOutlets",
-						"type": "String"
-					},
-					{
-						"name": "StockQtyConcessions",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[stockwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Masterwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_2",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "Prop_4",
-						"type": "String"
-					},
-					{
-						"name": "ProductDescription",
-						"type": "String"
-					},
-					{
-						"name": "Prop_6",
-						"type": "String"
-					},
-					{
-						"name": "Prop_7",
-						"type": "String"
-					},
-					{
-						"name": "CurrentAverageCost",
-						"type": "String"
-					},
-					{
-						"name": "Prop_9",
-						"type": "String"
-					},
-					{
-						"name": "Prop_10",
-						"type": "String"
-					},
-					{
-						"name": "Prop_11",
-						"type": "String"
-					},
-					{
-						"name": "Prop_12",
-						"type": "String"
-					},
-					{
-						"name": "Prop_13",
-						"type": "String"
-					},
-					{
-						"name": "Prop_14",
-						"type": "String"
-					},
-					{
-						"name": "Prop_15",
-						"type": "String"
-					},
-					{
-						"name": "TotalModelStockQty",
-						"type": "String"
-					},
-					{
-						"name": "Prop_17",
-						"type": "String"
-					},
-					{
-						"name": "Prop_18",
-						"type": "String"
-					},
-					{
-						"name": "Prop_19",
-						"type": "String"
-					},
-					{
-						"name": "StockCategory",
-						"type": "String"
-					},
-					{
-						"name": "SalesStockStatus",
-						"type": "String"
-					},
-					{
-						"name": "Prop_22",
-						"type": "String"
-					},
-					{
-						"name": "Prop_23",
-						"type": "String"
-					},
-					{
-						"name": "RecommendedWholesalesSellingPrice",
-						"type": "String"
-					},
-					{
-						"name": "RecommendedRetailSellingPrice",
-						"type": "String"
-					},
-					{
-						"name": "Prop_26",
-						"type": "String"
-					},
-					{
-						"name": "GroupCodeAndDescription",
-						"type": "String"
-					},
-					{
-						"name": "PatternCodeAndDescription",
-						"type": "String"
-					},
-					{
-						"name": "ItemCodeAndDescription",
-						"type": "String"
-					},
-					{
-						"name": "Prop_30",
-						"type": "String"
-					},
-					{
-						"name": "Prop_31",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierCode",
-						"type": "String"
-					},
-					{
-						"name": "BarCode",
-						"type": "String"
-					},
-					{
-						"name": "Prop_35",
-						"type": "String"
-					},
-					{
-						"name": "Prop_36",
-						"type": "String"
-					},
-					{
-						"name": "Prop_37",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[masterwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Recdwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "QtyReceived",
-						"type": "String"
-					},
-					{
-						"name": "Prop_3",
-						"type": "String"
-					},
-					{
-						"name": "InvoiceNumber",
-						"type": "String"
-					},
-					{
-						"name": "Prop_5",
-						"type": "String"
-					},
-					{
-						"name": "AuProductCode",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[recdwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Stkintwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "AIProductCode",
-						"type": "String"
-					},
-					{
-						"name": "PONumber",
-						"type": "String"
-					},
-					{
-						"name": "OrderDate",
-						"type": "String"
-					},
-					{
-						"name": "ExpectedDeliveryDate",
-						"type": "String"
-					},
-					{
-						"name": "QtyOutstanding",
-						"type": "String"
-					},
-					{
-						"name": "SupplierProductCode",
-						"type": "String"
-					},
-					{
-						"name": "CustomerPONumber",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[stkintwf_import]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Cross_Retsohwf_DW')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "Cross"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"structure": [
-					{
-						"name": "DivisionCode",
-						"type": "String"
-					},
-					{
-						"name": "ProductCode",
-						"type": "String"
-					},
-					{
-						"name": "ProductDescription",
-						"type": "String"
-					},
-					{
-						"name": "LocationCode",
-						"type": "String"
-					},
-					{
-						"name": "LocationType",
-						"type": "String"
-					},
-					{
-						"name": "LocationBranch",
-						"type": "String"
-					},
-					{
-						"name": "LocationDescription",
-						"type": "String"
-					},
-					{
-						"name": "Date",
-						"type": "String"
-					},
-					{
-						"name": "StockOnHand",
-						"type": "String"
-					},
-					{
-						"name": "StockOnHand_Multiplied_By_CurrentCost",
-						"type": "String"
-					},
-					{
-						"name": "ProductGroup",
-						"type": "String"
-					},
-					{
-						"name": "ProductPattern",
-						"type": "String"
-					},
-					{
-						"name": "ExternalLocation",
-						"type": "String"
-					},
-					{
-						"name": "BarCode",
-						"type": "String"
-					},
-					{
-						"name": "Department",
-						"type": "String"
-					},
-					{
-						"name": "filler1",
-						"type": "String"
-					},
-					{
-						"name": "filler2",
-						"type": "String"
-					},
-					{
-						"name": "DateStamp",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"tableName": "[[stg_cross].[retsohwf_import_v2]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
 		}
 	]
 }
