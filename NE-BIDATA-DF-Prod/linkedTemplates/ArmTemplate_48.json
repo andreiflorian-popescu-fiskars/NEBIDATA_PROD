@@ -13,6 +13,196 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/GA_copy_data_from_DL_to_PROD_DW_to_PROD_REPORTING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_each_table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Define_tables_to_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('tables_to_copy')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Copy_table_from_DL_to_REPORTING_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "DROP TABLE IF EXISTS [@{item().output_schema_name}].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parametrized_store_to_PROD_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@item().output_table_name",
+													"type": "Expression"
+												},
+												"schema": "@item().output_schema_name"
+											}
+										}
+									]
+								},
+								{
+									"name": "Copy_table_from_DL_to_DW_PROD",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreReadSettings",
+												"recursive": true,
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"preCopyScript": {
+												"value": "IF OBJECT_ID('[@{item().output_schema_name}].[@{item().output_table_name}]') IS NOT NULL DROP TABLE [@{item().output_schema_name}].[@{item().output_table_name}]",
+												"type": "Expression"
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "GA_load_parameterized_table_from_DL",
+											"type": "DatasetReference",
+											"parameters": {
+												"datalake_input_path": "@item().dl_input_path"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "GA_parameterized_store_to_DW",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": "@item().output_table_name",
+												"schema": "@item().output_schema_name"
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Define_tables_to_copy",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "tables_to_copy",
+							"value": [
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/brand-sites/",
+									"output_schema_name": "ga",
+									"output_table_name": "brand_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/google-analytics/all-monthly-data/retail-sites/",
+									"output_schema_name": "ga",
+									"output_table_name": "retail_sites"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_basket/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_basket"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_RFM/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_RFM"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/Consumer360_store/",
+									"output_schema_name": "consumer",
+									"output_table_name": "Consumer360_store"
+								},
+								{
+									"dl_input_path": "/consumerinsight/prod-gold/MyIittala_contact/",
+									"output_schema_name": "consumer",
+									"output_table_name": "MyIittala_contact"
+								}
+							]
+						}
+					}
+				],
+				"variables": {
+					"tables_to_copy": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "Consumer_Google_Analytics_Ingestion"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/GMD_DimCalendar to REPORTINGDEV')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -7341,116 +7531,6 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_KNVH]"
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/MD_Customer"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/KNVP_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "KNVP_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureDataLakeStoreSource",
-								"recursive": true
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBatchSize": 10000,
-								"preCopyScript": "truncate table [stg_SAP_ECC].[KNVP]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"columnMappings": {
-									"MANDT": "MANDT",
-									"KUNNR": "KUNNR",
-									"VKORG": "VKORG",
-									"VTWEG": "VTWEG",
-									"SPART": "SPART",
-									"PARVW": "PARVW",
-									"PARZA": "PARZA",
-									"KUNN2": "KUNN2",
-									"LIFNR": "LIFNR",
-									"PERNR": "PERNR",
-									"PARNR": "PARNR",
-									"KNREF": "KNREF",
-									"DEFPA": "DEFPA"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "KNVP_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SAP_ECC_KVNP",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "KNVP_stg_to_DW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "KNVP_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_KNVP]"
 						},
 						"linkedServiceName": {
 							"referenceName": "BIDATA_PROD_SQL_DW",

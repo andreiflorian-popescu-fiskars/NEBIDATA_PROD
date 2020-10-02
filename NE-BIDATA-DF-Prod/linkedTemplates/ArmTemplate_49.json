@@ -13,6 +13,116 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/KNVP_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "KNVP_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [stg_SAP_ECC].[KNVP]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"KUNNR": "KUNNR",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"SPART": "SPART",
+									"PARVW": "PARVW",
+									"PARZA": "PARZA",
+									"KUNN2": "KUNN2",
+									"LIFNR": "LIFNR",
+									"PERNR": "PERNR",
+									"PARNR": "PARNR",
+									"KNREF": "KNREF",
+									"DEFPA": "DEFPA"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "KNVP_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SAP_ECC_KVNP",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "KNVP_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "KNVP_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_KNVP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/MD_Customer"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/KNVV_DL_to_DW')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -30167,530 +30277,6 @@
 							"referenceName": "AzureSqlDWLowPriority",
 							"type": "LinkedServiceReference"
 						}
-					}
-				],
-				"folder": {
-					"name": "ROCE"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/ROCE_Other_COGS_FACT_import')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_Fact_HFM_Cogs",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_Fact_HFM_Cogs]"
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"description": "Taiwan data from DL to stg",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy Fact HFM Cogs to ReportingProd db",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Copy Fact_HFM_Cogs_Entity to REPORTINGPROD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Copy Fact HFM Cogs to ReportingProd db",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_Fact_HFM_Cogs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "usp_Fact_HFM_Cogs_Entity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [bpm].[Fact_HFM_Cogs];",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "temppolybasecontainer"
-							},
-							"enableSkipIncompatibleRow": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Scenario",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Scenario",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DateKEY",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DateKEY",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ProductKEY",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ProductKEY",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Currency",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Currency",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Total Cogs HFM in Entity Currency",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Total Cogs HFM in Entity Currency",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Total Cogs HFM in EUR",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Total Cogs HFM in EUR",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Total Cogs Excluding ICP",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Total Cogs Excluding ICP",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Total Cogs Plug Account",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Total Cogs Plug Account",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Product Costs HFM in Entity Cur",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Product Costs HFM in Entity Cur",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Product Costs HFM in EUR",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Product Costs HFM in EUR",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "SecurityKEY",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SecurityKEY",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "bpm_Fact_HFM_Cogs_DW_out",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "ROCE_Fact_HFM_Cogs_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "usp_Fact_HFM_Cogs_Entity",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_Fact_HFM_Cogs_Entity]"
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Copy Fact_HFM_Cogs_Entity to REPORTINGPROD",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_Fact_HFM_Cogs_Entity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "usp_Fact_HFM_Cogs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table [bpm].[Fact_HFM_Cogs_Entity];",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Scenario",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Scenario",
-											"type": "String",
-											"physicalType": "varchar"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemKey",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "SourceSystemKey",
-											"type": "String",
-											"physicalType": "varchar"
-										}
-									},
-									{
-										"source": {
-											"name": "DateKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "DateKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "ProductKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "ProductKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "Currency",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Currency",
-											"type": "String",
-											"physicalType": "varchar"
-										}
-									},
-									{
-										"source": {
-											"name": "HFMEntityKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "HFMEntityKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "Product Costs HFM in Entity Cur",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "Product Costs HFM in Entity Cur",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										}
-									},
-									{
-										"source": {
-											"name": "Product Costs HFM in EUR",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "Product Costs HFM in EUR",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										}
-									},
-									{
-										"source": {
-											"name": "SecurityKEY",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "SecurityKEY",
-											"type": "String",
-											"physicalType": "varchar"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "BPM_Fact_HFM_Cogs_Entity_DW_out",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "BPM_Fact_HFM_Cogs_Entity_DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
 					}
 				],
 				"folder": {
