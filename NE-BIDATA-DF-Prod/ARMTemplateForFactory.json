@@ -111773,13 +111773,13 @@
 						"type": "Filter",
 						"dependsOn": [
 							{
-								"activity": "Get file name from PRICAT FTP",
+								"activity": "Get filename from UPC_File_IN",
 								"dependencyConditions": [
 									"Succeeded"
 								]
 							},
 							{
-								"activity": "Get filename from UPC_File_IN",
+								"activity": "FTP Image names from DB to DW",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -111873,7 +111873,7 @@
 									},
 									"userProperties": [],
 									"typeProperties": {
-										"storedProcedureName": "[[customer_datashare].[FTP_in]",
+										"storedProcedureName": "[[customer_datashare].[Product_Catalog_Image_FTP_in]",
 										"storedProcedureParameters": {
 											"itemName": {
 												"value": {
@@ -111898,7 +111898,7 @@
 						}
 					},
 					{
-						"name": "Stored Procedure1",
+						"name": "Product_Catalog_Image_FTP_Fetched",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
@@ -111917,12 +111917,117 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[FTP_Fetched]"
+							"storedProcedureName": "[[customer_datashare].[Product_Catalog_Image_FTP_Fetched]"
 						},
 						"linkedServiceName": {
 							"referenceName": "AzureSqlDWLowPriority",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Product_Catalog_FTP_Image_in_DB",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Get file name from PRICAT FTP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[Product_Catalog_FTP_Image_in]",
+							"storedProcedureParameters": {
+								"FTP_Image_Names": {
+									"value": {
+										"value": "@string(activity('Get file name from PRICAT FTP').output.childitems)",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGPROD",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "FTP Image names from DB to DW",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Product_Catalog_FTP_Image_in_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [customer_datashare].[Product_Catalog_FTP_Images]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ImageFilename",
+											"type": "String",
+											"physicalType": "nvarchar"
+										},
+										"sink": {
+											"name": "ImageFilename",
+											"type": "String",
+											"physicalType": "nvarchar"
+										}
+									}
+								],
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Product_Catalog_FTP_Images_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Product_Catalog_FTP_Images_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"variables": {
@@ -111939,6 +112044,9 @@
 				"[concat(variables('factoryId'), '/datasets/Get_JPG_File_Names')]",
 				"[concat(variables('factoryId'), '/datasets/PRICAT_stg_ECC_UPC_File_IN')]",
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]",
+				"[concat(variables('factoryId'), '/datasets/Product_Catalog_FTP_Images_DB')]",
+				"[concat(variables('factoryId'), '/datasets/Product_Catalog_FTP_Images_DW')]",
 				"[concat(variables('factoryId'), '/datasets/Pricat_Get_UPC_File_Metadata')]"
 			]
 		},
@@ -229413,6 +229521,53 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Product_Catalog_FTP_Images_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "ImageFilename",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Product_Catalog_FTP_Images"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Product_Catalog_FTP_Images_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Product_Catalog_FTP_Images"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
