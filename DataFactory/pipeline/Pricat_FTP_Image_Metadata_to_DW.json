@@ -53,7 +53,8 @@
 					"source": {
 						"type": "SqlDWSource",
 						"sqlReaderQuery": "select name from [stg_ECC].[UPC_File_IN]",
-						"queryTimeout": "02:00:00"
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
 					},
 					"dataset": {
 						"referenceName": "PRICAT_stg_ECC_UPC_File_IN",
@@ -67,13 +68,13 @@
 				"type": "Filter",
 				"dependsOn": [
 					{
-						"activity": "Get file name from PRICAT FTP",
+						"activity": "Get filename from UPC_File_IN",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					},
 					{
-						"activity": "Get filename from UPC_File_IN",
+						"activity": "FTP Image names from DB to DW",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -167,7 +168,7 @@
 							},
 							"userProperties": [],
 							"typeProperties": {
-								"storedProcedureName": "[customer_datashare].[FTP_in]",
+								"storedProcedureName": "[customer_datashare].[Product_Catalog_Image_FTP_in]",
 								"storedProcedureParameters": {
 									"itemName": {
 										"value": {
@@ -192,7 +193,7 @@
 				}
 			},
 			{
-				"name": "Stored Procedure1",
+				"name": "Product_Catalog_Image_FTP_Fetched",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
@@ -211,12 +212,115 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"storedProcedureName": "[customer_datashare].[FTP_Fetched]"
+					"storedProcedureName": "[customer_datashare].[Product_Catalog_Image_FTP_Fetched]"
 				},
 				"linkedServiceName": {
 					"referenceName": "AzureSqlDWLowPriority",
 					"type": "LinkedServiceReference"
 				}
+			},
+			{
+				"name": "Product_Catalog_FTP_Image_in_DB",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Get file name from PRICAT FTP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[customer_datashare].[Product_Catalog_FTP_Image_in]",
+					"storedProcedureParameters": {
+						"FTP_Image_Names": {
+							"value": {
+								"value": "@string(activity('Get file name from PRICAT FTP').output.childitems)",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "FTP Image names from DB to DW",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Product_Catalog_FTP_Image_in_DB",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table [customer_datashare].[Product_Catalog_FTP_Images]",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "ImageFilename",
+									"type": "String",
+									"physicalType": "nvarchar"
+								},
+								"sink": {
+									"name": "ImageFilename",
+									"type": "String",
+									"physicalType": "nvarchar"
+								}
+							}
+						],
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "Product_Catalog_FTP_Images_DB",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "Product_Catalog_FTP_Images_DW",
+						"type": "DatasetReference"
+					}
+				]
 			}
 		],
 		"variables": {
