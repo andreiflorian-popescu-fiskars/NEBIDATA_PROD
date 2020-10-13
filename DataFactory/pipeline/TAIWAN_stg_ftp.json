@@ -124,7 +124,13 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "Delete 2020 files that has wrong schema",
+						"activity": "ftp_Customer_to_Datalake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "ftp_Sales_to_Datalake",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -163,12 +169,11 @@
 				}
 			},
 			{
-				"name": "Copy Sales data to Sales folder",
-				"description": "..separate new data from bad history data",
+				"name": "ftp_Sales_to_Datalake",
 				"type": "Copy",
 				"dependsOn": [
 					{
-						"activity": "ftp_Customer_to_Datalake",
+						"activity": "usp_Start_Audit",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -176,7 +181,7 @@
 				],
 				"policy": {
 					"timeout": "7.00:00:00",
-					"retry": 0,
+					"retry": 5,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
@@ -186,10 +191,10 @@
 					"source": {
 						"type": "DelimitedTextSource",
 						"storeSettings": {
-							"type": "AzureDataLakeStoreReadSettings",
+							"type": "FtpReadSettings",
 							"recursive": false,
-							"wildcardFileName": "Taiwan_sales_2020????*",
-							"enablePartitionDiscovery": false
+							"wildcardFileName": "Taiwan_sales_*.csv",
+							"useBinaryTransfer": true
 						},
 						"formatSettings": {
 							"type": "DelimitedTextReadSettings"
@@ -206,52 +211,28 @@
 							"fileExtension": ".csv"
 						}
 					},
-					"enableStaging": false
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": true,
+					"redirectIncompatibleRowSettings": {
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_DataLakeStorage",
+							"type": "LinkedServiceReference"
+						},
+						"path": "Taiwan/log"
+					}
 				},
 				"inputs": [
 					{
-						"referenceName": "Taiwan_copy_salesdata_to_Sales_Folder",
+						"referenceName": "Taiwan_Sales_ftp_DL",
 						"type": "DatasetReference"
 					}
 				],
 				"outputs": [
 					{
-						"referenceName": "Taiwan_Sales_to_Salescleansing_DL",
+						"referenceName": "Taiwan_Sales_DL_in",
 						"type": "DatasetReference"
 					}
 				]
-			},
-			{
-				"name": "Delete 2020 files that has wrong schema",
-				"type": "Delete",
-				"dependsOn": [
-					{
-						"activity": "Copy Sales data to Sales folder",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "Taiwan_Sales_to_Salescleansing_DL",
-						"type": "DatasetReference"
-					},
-					"enableLogging": false,
-					"storeSettings": {
-						"type": "AzureDataLakeStoreReadSettings",
-						"recursive": false,
-						"wildcardFileName": "Taiwan_sales_2020010?*"
-					}
-				}
 			}
 		],
 		"folder": {
