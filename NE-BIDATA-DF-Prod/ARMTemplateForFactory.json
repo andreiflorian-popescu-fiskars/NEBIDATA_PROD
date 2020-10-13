@@ -130969,7 +130969,13 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "Delete 2020 files that has wrong schema",
+								"activity": "ftp_Customer_to_Datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "ftp_Sales_to_Datalake",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -131008,12 +131014,11 @@
 						}
 					},
 					{
-						"name": "Copy Sales data to Sales folder",
-						"description": "..separate new data from bad history data",
+						"name": "ftp_Sales_to_Datalake",
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "ftp_Customer_to_Datalake",
+								"activity": "usp_Start_Audit",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -131021,7 +131026,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 5,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -131031,10 +131036,10 @@
 							"source": {
 								"type": "DelimitedTextSource",
 								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
+									"type": "FtpReadSettings",
 									"recursive": false,
-									"wildcardFileName": "Taiwan_sales_2020????*",
-									"enablePartitionDiscovery": false
+									"wildcardFileName": "Taiwan_sales_*.csv",
+									"useBinaryTransfer": true
 								},
 								"formatSettings": {
 									"type": "DelimitedTextReadSettings"
@@ -131051,55 +131056,30 @@
 									"fileExtension": ".csv"
 								}
 							},
-							"enableStaging": false
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "Taiwan/log"
+							}
 						},
 						"inputs": [
 							{
-								"referenceName": "Taiwan_copy_salesdata_to_Sales_Folder",
+								"referenceName": "Taiwan_Sales_ftp_DL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "Taiwan_Sales_to_Salescleansing_DL",
+								"referenceName": "Taiwan_Sales_DL_in",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						]
-					},
-					{
-						"name": "Delete 2020 files that has wrong schema",
-						"type": "Delete",
-						"dependsOn": [
-							{
-								"activity": "Copy Sales data to Sales folder",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "Taiwan_Sales_to_Salescleansing_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"enableLogging": false,
-							"storeSettings": {
-								"type": "AzureDataLakeStoreReadSettings",
-								"recursive": false,
-								"wildcardFileName": "Taiwan_sales_2020010?*"
-							}
-						}
 					}
 				],
 				"folder": {
@@ -131111,8 +131091,8 @@
 				"[concat(variables('factoryId'), '/datasets/Taiwan_Customer_ftp_to_DL')]",
 				"[concat(variables('factoryId'), '/datasets/Taiwan_Customer_DL')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
-				"[concat(variables('factoryId'), '/datasets/Taiwan_copy_salesdata_to_Sales_Folder')]",
-				"[concat(variables('factoryId'), '/datasets/Taiwan_Sales_to_Salescleansing_DL')]",
+				"[concat(variables('factoryId'), '/datasets/Taiwan_Sales_ftp_DL')]",
+				"[concat(variables('factoryId'), '/datasets/Taiwan_Sales_DL_in')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		},
@@ -245757,6 +245737,32 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_DL_in')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "Taiwan/Inbound/Taiwan_Sales_Fixed"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_DL_out')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -246128,8 +246134,8 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureDataLakeStoreLocation",
-						"fileName": "Taiwan_Sales_20200110.csv",
-						"folderPath": "Taiwan/Inbound/Sales_cleansing"
+						"fileName": "Taiwan_sales_20200301.csv",
+						"folderPath": "Taiwan/Inbound/Taiwan_Sales_Fixed"
 					},
 					"columnDelimiter": ",",
 					"escapeChar": "\\",
@@ -246181,6 +246187,64 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_ftp_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP04_DIRECT",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "Taiwan_sales_20200301.csv",
+						"folderPath": "CIM/prod/inbound/TAIWAN/regen (0103 to 1210)"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP04_DIRECT')]"
 			]
 		},
 		{
