@@ -43682,7 +43682,8 @@
 								"type": "DelimitedTextSource",
 								"storeSettings": {
 									"type": "FileServerReadSettings",
-									"recursive": true
+									"recursive": true,
+									"fileFilter": "HFM_ESH_Data_*.dat"
 								},
 								"formatSettings": {
 									"type": "DelimitedTextReadSettings",
@@ -43692,7 +43693,8 @@
 							"sink": {
 								"type": "DelimitedTextSink",
 								"storeSettings": {
-									"type": "AzureDataLakeStoreWriteSettings"
+									"type": "AzureDataLakeStoreWriteSettings",
+									"copyBehavior": "MergeFiles"
 								},
 								"formatSettings": {
 									"type": "DelimitedTextWriteSettings",
@@ -43903,6 +43905,60 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "usp_0A_HFM_EST_FACTS",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_0E_HFM_EST_FACTS_import",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_bpm].[usp_0E_HFM_EST_FACTS]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_0E_HFM_EST_FACTS_import",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_bpm].[usp_0E_HFM_EST_FACTS_import]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"folder": {
@@ -43914,7 +43970,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/HFM_ESH')]",
 				"[concat(variables('factoryId'), '/datasets/HFM_ESH_DATA_DL')]",
-				"[concat(variables('factoryId'), '/datasets/HFM_ESH_DATA_DW')]"
+				"[concat(variables('factoryId'), '/datasets/HFM_ESH_DATA_DW')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -60811,7 +60868,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "usp_0A_HFM_EST_FACTS",
+								"activity": "BPM_HFM_ESH",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -61432,60 +61489,6 @@
 						}
 					},
 					{
-						"name": "usp_0E_HFM_EST_FACTS_import",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "BPM_HFM_ESH",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_bpm].[usp_0E_HFM_EST_FACTS_import]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_0A_HFM_EST_FACTS",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_0E_HFM_EST_FACTS_import",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_bpm].[usp_0E_HFM_EST_FACTS]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
 						"name": "BPM_HFM_ESH",
 						"type": "ExecutePipeline",
 						"dependsOn": [
@@ -61522,7 +61525,6 @@
 				"[concat(variables('factoryId'), '/datasets/HFM_ACT_DATA')]",
 				"[concat(variables('factoryId'), '/datasets/HFM_ACT_DATA_DL')]",
 				"[concat(variables('factoryId'), '/datasets/HFM_ACT_DATA_DW')]",
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
 				"[concat(variables('factoryId'), '/pipelines/BPM_HFM_ESH')]"
 			]
 		},
@@ -132558,6 +132560,163 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_Cost_Adjustment')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "One off load to adjust costs prior to the new Taiwanese sales loads (1.3.2020)",
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "SourceSystemID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LocalCustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Qty",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Qty",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales_Entity_Curr",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NetSalesEntityCurr",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IfNegReduceCost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CostAdjustment",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Taiwan_Sales_Cost_Adjustment_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Taiwan_Sales_Cost_Adjustments_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Taiwan"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/Taiwan_Sales_Cost_Adjustment_DL')]",
+				"[concat(variables('factoryId'), '/datasets/Taiwan_Sales_Cost_Adjustments_DL')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Taiwan_sales_history_from_DL_to_STG')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -184594,7 +184753,6 @@
 				"typeProperties": {
 					"location": {
 						"type": "FileServerLocation",
-						"fileName": "HFM_ESH_Data_2027.dat",
 						"folderPath": "HFM data"
 					},
 					"columnDelimiter": ";",
@@ -246189,6 +246347,119 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/FTP_IR_FISTP02_FISKARS_COM')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_Cost_Adjustment_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "Upload Sheet",
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "Taiwan_Adjustments.xlsx",
+						"folderPath": "BusinessPerformance/Sourcefiles/Taiwan Sales Adjustments"
+					},
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "SourceSystemID",
+						"type": "String"
+					},
+					{
+						"name": "LocalProductCode",
+						"type": "String"
+					},
+					{
+						"name": "SourceProductCode",
+						"type": "String"
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "String"
+					},
+					{
+						"name": "Qty",
+						"type": "String"
+					},
+					{
+						"name": "NetSales_Entity_Curr",
+						"type": "String"
+					},
+					{
+						"name": "IfNegReduceCost",
+						"type": "String"
+					},
+					{
+						"name": "DateKEY",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_Cost_Adjustments_DL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "SourceSystemID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LocalProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LocalCustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Qty",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NetSalesEntityCurr",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CostAdjustment",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DateKEY",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_taiwan",
+					"table": "Taiwan_Sales_Adjustments"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
