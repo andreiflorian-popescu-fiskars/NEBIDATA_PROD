@@ -1,0 +1,299 @@
+{
+	"name": "Customer_Data_Share_to_Json_Files_test",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup_iPaaS_Values",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select customer,SalesOrganization,DistributionChannel,customer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.txt' as Filename from [SAP_ECC].[iPaaS-In] order by customer,SalesOrganization,DistributionChannel",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "iPaaS_in_kysely",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "Create file and update control table",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_iPaaS_Values",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_iPaaS_Values').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "To_Files",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": {
+										"value": "SELECT [Partner Number of Receiver]\n,[Document #]\n,[Creation Date]\n,[Creation Time]\n,[Line#]\n,[Vendor's Item]\n,[Customer's Material Number]\n,[Discontinued Status]\n,[Material's Description]\n,[Expiration Date]\n,[UPC]\n,[QTY Ordered]\n,[UOM forQTY Ordered]\n,[Future Date]\n,[Future Quantity]\n,[Plant]\nFROM [SAP_ECC].[Customer_Data_Share_Out]\nWHERE\n[Customer_Data_Share_Out].[Partner Number of Receiver] = '@{Item().customer}'\nand [Customer_Data_Share_Out].[Sales_Organisation] = '@{Item().SalesOrganization}'\nand [Customer_Data_Share_Out].[Distribution_Channel] = '@{Item().DistributionChannel}'\nORDER BY\n[Line#]",
+										"type": "Expression"
+									},
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "JsonSink",
+									"storeSettings": {
+										"type": "AzureDataLakeStoreWriteSettings"
+									},
+									"formatSettings": {
+										"type": "JsonWriteSettings"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "Partner Number of Receiver"
+											},
+											"sink": {
+												"path": "$['partnerNumber']"
+											}
+										},
+										{
+											"source": {
+												"name": "Document #"
+											},
+											"sink": {
+												"path": "$['documentNumber']"
+											}
+										},
+										{
+											"source": {
+												"name": "Creation Date"
+											},
+											"sink": {
+												"path": "$['creationDate']"
+											}
+										},
+										{
+											"source": {
+												"name": "Creation Time"
+											},
+											"sink": {
+												"path": "$['creationTime']"
+											}
+										},
+										{
+											"source": {
+												"name": "Line#"
+											},
+											"sink": {
+												"path": "$['items'][0]['line']"
+											}
+										},
+										{
+											"source": {
+												"name": "Vendor's Item"
+											},
+											"sink": {
+												"path": "$['items'][0]['materialNumber']"
+											}
+										},
+										{
+											"source": {
+												"name": "Customer's Material Number"
+											},
+											"sink": {
+												"path": "$['items'][0]['customerMaterialNumber']"
+											}
+										},
+										{
+											"source": {
+												"name": "Discontinued Status"
+											},
+											"sink": {
+												"path": "$['items'][0]['discountinuedStatus']"
+											}
+										},
+										{
+											"source": {
+												"name": "Material's Description"
+											},
+											"sink": {
+												"path": "$['items'][0]['materialDescription']"
+											}
+										},
+										{
+											"source": {
+												"name": "Expiration Date"
+											},
+											"sink": {
+												"path": "$['items'][0]['expirationDate']"
+											}
+										},
+										{
+											"source": {
+												"name": "UPC"
+											},
+											"sink": {
+												"path": "$['items'][0]['UPC']"
+											}
+										},
+										{
+											"source": {
+												"name": "Plant"
+											},
+											"sink": {
+												"path": "$['items'][0]['plant']"
+											}
+										},
+										{
+											"source": {
+												"name": "QTY Ordered"
+											},
+											"sink": {
+												"path": "$['items'][0]['quantity']"
+											}
+										},
+										{
+											"source": {
+												"name": "UOM forQTY Ordered"
+											},
+											"sink": {
+												"path": "$['items'][0]['UOM']"
+											}
+										},
+										{
+											"source": {
+												"name": "Future Date"
+											},
+											"sink": {
+												"path": "$['items'][0]['futureDate']"
+											}
+										},
+										{
+											"source": {
+												"name": "Future Quantity"
+											},
+											"sink": {
+												"path": "$['items'][0]['futureQuantity']"
+											}
+										}
+									]
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "CDS_DW_Out",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "CDS_Json_Files",
+									"type": "DatasetReference",
+									"parameters": {
+										"JsonFileName": "@item().JsonFileName"
+									}
+								}
+							]
+						},
+						{
+							"name": "Customer_Data_Share_iPaas-In_Update",
+							"description": "Update Filename into the control table.",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "To_Files",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[SAP_ECC].[Customer_Data_Share_iPaas-In_Update]",
+								"storedProcedureParameters": {
+									"customer": {
+										"value": {
+											"value": "@{Item().customer}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"DistributionChannel": {
+										"value": {
+											"value": "@{Item().DistributionChannel}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@{Item().Filename}",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SalesOrganization": {
+										"value": {
+											"value": "@{Item().SalesOrganization}",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "AzureSqlDW",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "DataShare/InventoryFeed"
+		},
+		"annotations": [],
+		"lastPublishTime": "2019-10-29T08:16:45Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
