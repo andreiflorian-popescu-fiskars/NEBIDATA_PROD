@@ -61,7 +61,7 @@
 							"typeProperties": {
 								"source": {
 									"type": "AzureSqlSource",
-									"sqlReaderQuery": "SELECT (\n\tSELECT top 1\n\t\tcds.[Partner Number of Receiver] as partnerNumber\n\t\t,cds.[Document #] as documentNumber\n\t\t,cds.[Creation Date] as creationDate\n\t\t,cds.[Creation Time] as creationTime\n\t\t,\n\t\t(\n\t\t\tSELECT\n\t\t\t\t[Line#] AS 'line'\n\t\t\t\t,[Vendor's Item] AS 'materialNumber'\n\t\t\t\t,[Customer's Material Number] AS 'customerMaterialNumber'\n\t\t\t\t,[Discontinued Status] AS 'discountinuedStatus'\n\t\t\t\t,[Material's Description] AS 'materialDescription'\n\t\t\t\t,[Expiration Date] AS 'expirationDate'\n\t\t\t\t,[UPC] AS 'UPC'\n\t\t\t\t,[QTY Ordered] AS 'plant'\n\t\t\t\t,[UOM forQTY Ordered] AS 'quantity'\n\t\t\t\t,[Future Date] AS 'UOM'\n\t\t\t\t,[Future Quantity] AS 'futureDate'\n\t\t\t\t,[Sales_Organisation] AS 'futureQuantity'\n\t\t\tFROM \n\t\t\t[customer_datashare].[Customer_Data_Share_Out] cds_in\n\t\t\twhere \n\t\t\t\tcds_in.[Partner Number of Receiver] = cds.[Partner Number of Receiver]\n\t\t\t\tAND cds_in.[Document #] = cds.[Document #]\n\t\t\t\tAND cds_in.[Creation Date] = cds.[Creation Date]\n\t\t\t\tAND cds_in.[Creation Time] = cds.[Creation Time]\n\t\t\t order by line#\n\t\t\tFOR JSON PATH\n\t\t) as items\n\tFROM [customer_datashare].[Customer_Data_Share_Out] cds\n\tWHERE [Partner Number of Receiver] = '@{Item().customer}'\n\tand [Sales_Organisation] = '@{Item().SalesOrganization}'\n\tand [Distribution_Channel] = '@{Item().DistributionChannel}'\n\tORDER BY\n\t[Line#]\n\tFOR JSON PATH, WITHOUT_ARRAY_WRAPPER \n) as JsonColumn",
+									"sqlReaderQuery": "DECLARE @json nvarchar(max)\n\nSET @json =(\nSELECT (\n\tSELECT top 1\n\t\tcds.[Partner Number of Receiver] as partnerNumber\n\t\t,cds.[Document #] as documentNumber\n\t\t,cds.[Creation Date] as creationDate\n\t\t,cds.[Creation Time] as creationTime\n\t\t,\n\t\t(\n\t\t\tSELECT\n\t\t\t\t[Line#] AS 'line'\n\t\t\t\t,[Vendor's Item] AS 'materialNumber'\n\t\t\t\t,[Customer's Material Number] AS 'customerMaterialNumber'\n\t\t\t\t,[Discontinued Status] AS 'discountinuedStatus'\n\t\t\t\t,[Material's Description] AS 'materialDescription'\n\t\t\t\t,[Expiration Date] AS 'expirationDate'\n\t\t\t\t,[UPC] AS 'UPC'\n\t\t\t\t,[QTY Ordered] AS 'plant'\n\t\t\t\t,[UOM forQTY Ordered] AS 'quantity'\n\t\t\t\t,[Future Date] AS 'UOM'\n\t\t\t\t,[Future Quantity] AS 'futureDate'\n\t\t\t\t,[Sales_Organisation] AS 'futureQuantity'\n\t\t\tFROM \n\t\t\t[customer_datashare].[Customer_Data_Share_Out] cds_in\n\t\t\twhere \n\t\t\t\tcds_in.[Partner Number of Receiver] = cds.[Partner Number of Receiver]\n\t\t\t\tAND cds_in.[Document #] = cds.[Document #]\n\t\t\t\tAND cds_in.[Creation Date] = cds.[Creation Date]\n\t\t\t\tAND cds_in.[Creation Time] = cds.[Creation Time]\n\t\t\t order by line#\n\t\t\tFOR JSON PATH\n\t\t) as items\n\tFROM [customer_datashare].[Customer_Data_Share_Out] cds\n\tWHERE [Partner Number of Receiver] = '@{Item().customer}'\n\tand [Sales_Organisation] = '@{Item().SalesOrganization}'\n\tand [Distribution_Channel] = '@{Item().DistributionChannel}'\n\tORDER BY\n\t[Line#]\n\tFOR JSON PATH, WITHOUT_ARRAY_WRAPPER \n) as JsonColumn\n)\n\n\nSELECT partnerNumber,documentNumber,creationDate,creationTime,JSON_QUERY(items)\nFROM OPENJSON ( @json )  \nWITH (   \n              partnerNumber   VARCHAR(200)   '$.partnerNumber',\n\t\t\t  documentNumber VARCHAR(200)   '$.documentNumber',\n\t\t\t  creationDate VARCHAR(200)   '$.creationDate',\n\t\t\t  creationTime VARCHAR(200)   '$.creationTime',\n\t\t\t  items  NVARCHAR(MAX)  AS JSON  \n )",
 									"queryTimeout": "02:00:00",
 									"partitionOption": "None"
 								},
@@ -148,6 +148,39 @@
 							"linkedServiceName": {
 								"referenceName": "AzureSqlDW",
 								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Lookup1",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "JsonSource",
+									"storeSettings": {
+										"type": "AzureDataLakeStoreReadSettings",
+										"recursive": true,
+										"wildcardFileName": "0000460386US3010_20201022194251.json"
+									},
+									"formatSettings": {
+										"type": "JsonReadSettings"
+									}
+								},
+								"dataset": {
+									"referenceName": "CDS_Json_Files",
+									"type": "DatasetReference",
+									"parameters": {
+										"JsonFileName": "default.json"
+									}
+								}
 							}
 						}
 					]
