@@ -7,7 +7,7 @@
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "Lookup1",
+						"activity": "Lookup_iPaaS_Values",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -16,14 +16,21 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Lookup1').output.value",
+						"value": "@activity('Copy data1').output.value",
 						"type": "Expression"
 					},
 					"activities": [
 						{
 							"name": "Copy data1",
 							"type": "Copy",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "Stored procedure1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "7.00:00:00",
 								"retry": 0,
@@ -68,12 +75,46 @@
 									}
 								}
 							]
+						},
+						{
+							"name": "Stored procedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[customer_datashare].[Inventory_Feed_Create_JSON_File]",
+								"storedProcedureParameters": {
+									"customer": {
+										"value": "@item().Customer",
+										"type": "String"
+									},
+									"DistributionChannel": {
+										"value": "@item().DistributionChannel",
+										"type": "String"
+									},
+									"SalesOrganization": {
+										"value": "@item().SalesOrganization",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "REPORTINGDEV",
+								"type": "LinkedServiceReference"
+							}
 						}
 					]
 				}
 			},
 			{
-				"name": "Lookup1",
+				"name": "Lookup_iPaaS_Values",
 				"type": "Lookup",
 				"dependsOn": [],
 				"policy": {
@@ -86,15 +127,15 @@
 				"userProperties": [],
 				"typeProperties": {
 					"source": {
-						"type": "AzureSqlSource",
-						"sqlReaderQuery": "select JsonCode from [customer_datashare].[Inventory_Feed_JSON_Files]",
-						"queryTimeout": "02:00:00",
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel,\n\tcustomer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.json' as JsonFileName \nfrom \n\t[SAP_ECC].[iPaaS-In] \norder by \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel",
 						"partitionOption": "None"
 					},
 					"dataset": {
-						"referenceName": "AzureSqlTable1",
+						"referenceName": "iPaaS_in_kysely",
 						"type": "DatasetReference"
-					}
+					},
+					"firstRowOnly": false
 				}
 			}
 		],
