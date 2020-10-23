@@ -46225,6 +46225,67 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_from_DW_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select * from [SAP_ECC].[Customer_Data_Share_Out]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Customer_Data_Share_Out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/iPaaS_in_kysely')]",
+				"[concat(variables('factoryId'), '/datasets/Customer_Data_Share_Out')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_to_Files')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -46401,6 +46462,506 @@
 				"[concat(variables('factoryId'), '/datasets/iPaaS_in_kysely')]",
 				"[concat(variables('factoryId'), '/datasets/CDS_DW_Out')]",
 				"[concat(variables('factoryId'), '/datasets/CDS_Files')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_to_Json_Files')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Copy data from DW to DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel,\n\tcustomer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.json' as JsonFileName \nfrom \n\t[SAP_ECC].[iPaaS-In] \norder by \n\tcustomer,\n\tSalesOrganization,\n\tDistributionChannel",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Create file and update control table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "To_Files",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "DECLARE @json nvarchar(max)\n\nSET @json =(\nSELECT (\n\tSELECT top 1\n\t\tcds.[Partner Number of Receiver] as partnerNumber\n\t\t,cds.[Document #] as documentNumber\n\t\t,cds.[Creation Date] as creationDate\n\t\t,cds.[Creation Time] as creationTime\n\t\t,\n\t\t(\n\t\t\tSELECT\n\t\t\t\t[Line#] AS 'line'\n\t\t\t\t,[Vendor's Item] AS 'materialNumber'\n\t\t\t\t,[Customer's Material Number] AS 'customerMaterialNumber'\n\t\t\t\t,[Discontinued Status] AS 'discountinuedStatus'\n\t\t\t\t,[Material's Description] AS 'materialDescription'\n\t\t\t\t,[Expiration Date] AS 'expirationDate'\n\t\t\t\t,[UPC] AS 'UPC'\n\t\t\t\t,[Plant] AS 'plant'\n\t\t\t\t,[QTY Ordered] AS 'quantity'\n\t\t\t\t,[UOM forQTY Ordered] AS 'UOM'\n\t\t\t\t,[Future Date] AS 'futureDate'\n\t\t\t\t,[Future Quantity] AS 'futureQuantity'\n\t\t\tFROM \n\t\t\t[customer_datashare].[Customer_Data_Share_Out] cds_in\n\t\t\twhere \n\t\t\t\tcds_in.[Partner Number of Receiver] = cds.[Partner Number of Receiver]\n\t\t\t\tAND cds_in.[Document #] = cds.[Document #]\n\t\t\t\tAND cds_in.[Creation Date] = cds.[Creation Date]\n\t\t\t\tAND cds_in.[Creation Time] = cds.[Creation Time]\n\t\t\t order by line#\n\t\t\tFOR JSON PATH\n\t\t) as items\n\tFROM [customer_datashare].[Customer_Data_Share_Out] cds\n\tWHERE [Partner Number of Receiver] = '@{Item().customer}'\n\tand [Sales_Organisation] = '@{Item().SalesOrganization}'\n\tand [Distribution_Channel] = '@{Item().DistributionChannel}'\n\tORDER BY\n\t[Line#]\n\tFOR JSON PATH, WITHOUT_ARRAY_WRAPPER \n) as JsonColumn\n)\n\nSELECT *\nFROM OPENJSON ( @json )  \nWITH (   \n              partnerNumber   VARCHAR(200)   '$.partnerNumber',\n\t\t\t  documentNumber VARCHAR(200)   '$.documentNumber',\n\t\t\t  creationDate VARCHAR(200)   '$.creationDate',\n\t\t\t  creationTime VARCHAR(200)   '$.creationTime',\n\t\t\t  items  NVARCHAR(MAX) AS  JSON\n )",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureDataLakeStoreWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "setOfObjects"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "partnerNumber"
+													},
+													"sink": {
+														"path": "$['partnerNumber']"
+													}
+												},
+												{
+													"source": {
+														"name": "documentNumber"
+													},
+													"sink": {
+														"path": "$['documentNumber']"
+													}
+												},
+												{
+													"source": {
+														"name": "creationDate"
+													},
+													"sink": {
+														"path": "$['creationDate']"
+													}
+												},
+												{
+													"source": {
+														"name": "creationTime"
+													},
+													"sink": {
+														"path": "$['creationTime']"
+													}
+												},
+												{
+													"source": {
+														"name": "items"
+													},
+													"sink": {
+														"path": "$['items']"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable1",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "CDS_Json_Files",
+											"type": "DatasetReference",
+											"parameters": {
+												"JsonFileName": "@item().JsonFileName"
+											}
+										}
+									]
+								},
+								{
+									"name": "Customer_Data_Share_iPaas-In_Update",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "To_Files",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_iPaas-In_Update_Json]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"JsonFileName": {
+												"value": {
+													"value": "@{Item().JsonFileName}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "AzureSqlDW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Copy data from DW to DB",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n[Partner Number of Receiver]\n,[Document #]\n,[Creation Date]\n,[Creation Time]\n,[Line#]\n,[Vendor's Item]\n,[Customer's Material Number]\n,[Discontinued Status]\n,[Material's Description]\n,[Expiration Date]\n,[UPC]\n,[QTY Ordered]\n,[UOM forQTY Ordered]\n,[Future Date]\n,[Future Quantity]\n,[Sales_Organisation]\n,[Distribution_Channel]\n,[Plant]\n FROM [SAP_ECC].[Customer_Data_Share_Out]",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "TRUNCATE TABLE [customer_datashare].[Customer_Data_Share_Out]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Partner Number of Receiver",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Partner Number of Receiver",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Document #",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Document #",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Creation Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										},
+										"sink": {
+											"name": "Creation Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										}
+									},
+									{
+										"source": {
+											"name": "Creation Time",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Creation Time",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Line#",
+											"type": "Int32",
+											"physicalType": "int"
+										},
+										"sink": {
+											"name": "Line#",
+											"type": "Int32",
+											"physicalType": "int"
+										}
+									},
+									{
+										"source": {
+											"name": "Vendor's Item",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Vendor's Item",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer's Material Number",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Customer's Material Number",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Discontinued Status",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Discontinued Status",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Material's Description",
+											"type": "String",
+											"physicalType": "nvarchar"
+										},
+										"sink": {
+											"name": "Material's Description",
+											"type": "String",
+											"physicalType": "nvarchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Expiration Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										},
+										"sink": {
+											"name": "Expiration Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										}
+									},
+									{
+										"source": {
+											"name": "UPC",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "UPC",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY Ordered",
+											"type": "Int64",
+											"physicalType": "bigint"
+										},
+										"sink": {
+											"name": "QTY Ordered",
+											"type": "Int64",
+											"physicalType": "bigint"
+										}
+									},
+									{
+										"source": {
+											"name": "UOM forQTY Ordered",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "UOM forQTY Ordered",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Future Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										},
+										"sink": {
+											"name": "Future Date",
+											"type": "DateTime",
+											"physicalType": "date"
+										}
+									},
+									{
+										"source": {
+											"name": "Future Quantity",
+											"type": "Int64",
+											"physicalType": "bigint"
+										},
+										"sink": {
+											"name": "Future Quantity",
+											"type": "Int64",
+											"physicalType": "bigint"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales_Organisation",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Sales_Organisation",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Distribution_Channel",
+											"type": "String",
+											"physicalType": "varchar"
+										},
+										"sink": {
+											"name": "Distribution_Channel",
+											"type": "String",
+											"physicalType": "varchar"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant",
+											"type": "String",
+											"physicalType": "nvarchar"
+										},
+										"sink": {
+											"name": "Plant",
+											"type": "String",
+											"physicalType": "nvarchar"
+										}
+									}
+								],
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Customer_Data_Share_Out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:45Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/iPaaS_in_kysely')]",
+				"[concat(variables('factoryId'), '/datasets/Customer_Data_Share_Out')]",
+				"[concat(variables('factoryId'), '/datasets/AzureSqlTable1')]",
+				"[concat(variables('factoryId'), '/datasets/CDS_Json_Files')]",
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
 			]
 		},
@@ -60553,7 +61114,7 @@
 						"type": "Delete",
 						"dependsOn": [
 							{
-								"activity": "CDS data to files",
+								"activity": "CDS data to json files",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -60607,7 +61168,8 @@
 								"childItems"
 							],
 							"storeSettings": {
-								"type": "AzureDataLakeStoreReadSettings"
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
 							},
 							"formatSettings": {
 								"type": "DelimitedTextReadSettings"
@@ -60636,7 +61198,8 @@
 								"childItems"
 							],
 							"storeSettings": {
-								"type": "AzureDataLakeStoreReadSettings"
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
 							},
 							"formatSettings": {
 								"type": "DelimitedTextReadSettings"
@@ -60727,7 +61290,8 @@
 								"childItems"
 							],
 							"storeSettings": {
-								"type": "AzureDataLakeStoreReadSettings"
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
 							},
 							"formatSettings": {
 								"type": "DelimitedTextReadSettings"
@@ -60763,7 +61327,8 @@
 								"childItems"
 							],
 							"storeSettings": {
-								"type": "AzureDataLakeStoreReadSettings"
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
 							},
 							"formatSettings": {
 								"type": "DelimitedTextReadSettings"
@@ -60923,7 +61488,7 @@
 						"type": "Delete",
 						"dependsOn": [
 							{
-								"activity": "CDS data to files",
+								"activity": "CDS data to json files",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -60956,7 +61521,7 @@
 						"type": "Delete",
 						"dependsOn": [
 							{
-								"activity": "CDS data to files",
+								"activity": "CDS data to json files",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -60983,6 +61548,64 @@
 								"wildcardFileName": "*.csv"
 							}
 						}
+					},
+					{
+						"name": "CDS data to json files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "CDS data to files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Customer_Data_Share_to_Json_Files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Delete_old_Inventory_Feed_json_files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "CDS data to json files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Deleting Old InventoryData files from DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true,
+								"modifiedDatetimeEnd": {
+									"value": "@{adddays(utcnow(),-30)}",
+									"type": "Expression"
+								},
+								"wildcardFileName": "*.json"
+							}
+						}
 					}
 				],
 				"folder": {
@@ -61003,6 +61626,7 @@
 				"[concat(variables('factoryId'), '/datasets/Lookup_Inventory_Feed_Quantity_Errors')]",
 				"[concat(variables('factoryId'), '/datasets/Deleting_Old_IBM_iPaaS_Trade_files')]",
 				"[concat(variables('factoryId'), '/datasets/Deleting_Old_IBM_iPaaS_Ecom_files')]",
+				"[concat(variables('factoryId'), '/pipelines/Customer_Data_Share_to_Json_Files')]",
 				"[concat(variables('factoryId'), '/datasets/Inventory_Feed_Error_Control')]"
 			]
 		},
@@ -118199,7 +118823,7 @@
 					},
 					{
 						"name": "Material's Description",
-						"type": "varchar"
+						"type": "nvarchar"
 					},
 					{
 						"name": "Expiration Date",
@@ -118234,6 +118858,10 @@
 					{
 						"name": "Distribution_Channel",
 						"type": "varchar"
+					},
+					{
+						"name": "Plant",
+						"type": "nvarchar"
 					}
 				],
 				"typeProperties": {
@@ -118427,6 +119055,58 @@
 						"type": "String"
 					}
 				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/CDS_Json_Files')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"JsonFileName": {
+						"type": "string",
+						"defaultValue": "default.json"
+					}
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": {
+							"value": "@dataset().JsonFilename",
+							"type": "Expression"
+						},
+						"folderPath": "CustomerDataShare/OutputFiles"
+					}
+				},
+				"schema": {
+					"type": "object",
+					"properties": {
+						"partnerNumber": {
+							"type": "string"
+						},
+						"documentNumber": {
+							"type": "string"
+						},
+						"creationDate": {
+							"type": "string"
+						},
+						"creationTime": {
+							"type": "string"
+						},
+						"items": {
+							"type": "array"
+						}
+					}
+				}
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
@@ -118847,6 +119527,146 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_Out')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "Partner Number of Receiver",
+						"type": "varchar"
+					},
+					{
+						"name": "Document #",
+						"type": "varchar"
+					},
+					{
+						"name": "Creation Date",
+						"type": "date"
+					},
+					{
+						"name": "Creation Time",
+						"type": "varchar"
+					},
+					{
+						"name": "Line#",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Vendor's Item",
+						"type": "varchar"
+					},
+					{
+						"name": "Customer's Material Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Discontinued Status",
+						"type": "varchar"
+					},
+					{
+						"name": "Material's Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Expiration Date",
+						"type": "date"
+					},
+					{
+						"name": "UPC",
+						"type": "varchar"
+					},
+					{
+						"name": "QTY Ordered",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "UOM forQTY Ordered",
+						"type": "varchar"
+					},
+					{
+						"name": "Future Date",
+						"type": "date"
+					},
+					{
+						"name": "Future Quantity",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "Sales_Organisation",
+						"type": "varchar"
+					},
+					{
+						"name": "Distribution_Channel",
+						"type": "varchar"
+					},
+					{
+						"name": "Plant",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Customer_Data_Share_Out"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Datashare_DL_Json')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "0000460386US3010_20201022175236.json",
+						"folderPath": "CustomerDataShare/OutputFiles"
+					}
+				},
+				"schema": {
+					"type": "object",
+					"properties": {
+						"partnerNumber": {
+							"type": "string"
+						},
+						"documentNumber": {
+							"type": "string"
+						},
+						"creationDate": {
+							"type": "string"
+						},
+						"creationTime": {
+							"type": "string"
+						},
+						"items": {
+							"type": "null"
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
 			]
 		},
 		{
@@ -124172,6 +124992,126 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Ecom_Files')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "iPaas/Inputs/Availability_web"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Error_Control')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "EcomFilesLength",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "TradeFilesLength",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "FileLengthUpdateTime",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "ErrorMailFlag",
+						"type": "bit"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "InventoryFeedErrorControl"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_JSON_Files_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "JsonCode",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "Inventory_Feed_JSON_Files"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Trade_Files')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "iPaas/Inputs/Availability_trade"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
 			]
 		},
 		{
@@ -129911,6 +130851,45 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Lookup_Inventory_Feed_Quantity_Errors')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Partner Number of Receiver",
+						"type": "varchar"
+					},
+					{
+						"name": "Sales_Organisation",
+						"type": "varchar"
+					},
+					{
+						"name": "Distribution_Channel",
+						"type": "varchar"
+					},
+					{
+						"name": "Sum_QTY_Ordered",
+						"type": "bigint",
+						"precision": 19
+					}
+				],
+				"typeProperties": {
+					"schema": "customer_datashare",
+					"table": "InventoryFeedQuantityErrors"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -157097,139 +158076,6 @@
 				"typeProperties": {}
 			},
 			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Trade_Files')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "iPaas/Inputs/Availability_trade"
-					},
-					"columnDelimiter": ",",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Ecom_Files')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "DataLakeStorage",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "DelimitedText",
-				"typeProperties": {
-					"location": {
-						"type": "AzureDataLakeStoreLocation",
-						"folderPath": "iPaas/Inputs/Availability_web"
-					},
-					"columnDelimiter": ",",
-					"escapeChar": "\\",
-					"quoteChar": "\""
-				},
-				"schema": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Inventory_Feed_Error_Control')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"schema": [
-					{
-						"name": "EcomFilesLength",
-						"type": "int",
-						"precision": 10
-					},
-					{
-						"name": "TradeFilesLength",
-						"type": "int",
-						"precision": 10
-					},
-					{
-						"name": "FileLengthUpdateTime",
-						"type": "datetime",
-						"precision": 23,
-						"scale": 3
-					},
-					{
-						"name": "ErrorMailFlag",
-						"type": "bit"
-					}
-				],
-				"typeProperties": {
-					"schema": "customer_datashare",
-					"table": "InventoryFeedErrorControl"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Lookup_Inventory_Feed_Quantity_Errors')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "AzureSqlDWLowPriority",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"schema": [
-					{
-						"name": "Partner Number of Receiver",
-						"type": "varchar"
-					},
-					{
-						"name": "Sales_Organisation",
-						"type": "varchar"
-					},
-					{
-						"name": "Distribution_Channel",
-						"type": "varchar"
-					},
-					{
-						"name": "Sum_QTY_Ordered",
-						"type": "bigint",
-						"precision": 19
-					}
-				],
-				"typeProperties": {
-					"schema": "customer_datashare",
-					"table": "InventoryFeedQuantityErrors"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
 		}
 	]
 }
