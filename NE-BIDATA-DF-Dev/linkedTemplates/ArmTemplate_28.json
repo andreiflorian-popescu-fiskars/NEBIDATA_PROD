@@ -21,6 +21,1959 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_WE_SAP_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VBPA_WE_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "VBPA_WE_SAP_to_DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ecc].[vbpa_we]\n"
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "SAP-ECC/SAP_ECC_error_rows"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KUNNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KUNNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRDA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRDA",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_WE_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_WE_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VBPA_WE_SAP_to_DL",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/VBPA_WE.dtsx",
+								"type": "SSISDB"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "VBPA_WE_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_WE_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_VBPA_WE]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "VBPA_WE_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "VBPA_WE_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [Partition_Switch].[VBPA_WE_LOAD]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KUNNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KUNNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRDA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRDA",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_WE_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_WE_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Partition_Switch_VBPA_WE",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_WE_DW_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_VBPA_WE]"
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGDEV",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_ZS_SAP_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VBPA_ZS_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_ZS_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_VBPA_ZS]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "VBPA_ZS_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "VBPA_ZS_SAP_to_DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ECC].[VBPA_ZS]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "SAP-ECC/SAP_ECC_error_rows"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KUNNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KUNNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_ZS_DL_FULL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_ZS_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VBPA_ZS_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "VBPA_ZS_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [Partition_Switch].[VBPA_ZS_LOAD]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KUNNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KUNNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_ZS_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_ZS_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VBPA_ZS_SAP_to_DL",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/VBPA_ZS.dtsx",
+								"type": "SSISDB"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "Partition_Switch_VBPA_ZS",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_ZS_DW_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_VBPA_ZS]"
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGDEV",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ZAMT01_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ZAMT01_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ECC].[ZAMT01]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MANDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MANDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MATNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MATNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZPLC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZPLC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZAMRUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZAMRUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZAMLAUN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZAMLAUN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZAMRDWN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZAMRDWN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZAMDELIS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZAMDELIS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZAMEOL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZAMEOL",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ZAMT01_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ZAMT01_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "ZAMT01_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ZAMT01_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_ZAMT01]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC/MD_Material"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/brand_tracking_copy_to_sqldw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "answers_copy",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_answers",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"answerid": "answerid",
+									"answerlabel": "answerlabel"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Answers_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Answers_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "gender_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "country_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_gender",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"genderid": "genderid",
+									"gender": "gender"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Gender_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Gender_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "country_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "category_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_country",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"countryid": "countryid",
+									"country": "country"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Country_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Country_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "category_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "answers_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_category",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"category": "category"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Category_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Category_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "interviewperson_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "gender_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_interviewperson",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"date": "date",
+									"year": "year",
+									"week": "week",
+									"countryid": "countryid",
+									"genderid": "genderid",
+									"age": "age",
+									"birthyear": "birthyear",
+									"millennials": "millenials",
+									"garden_owner": "garden_owner",
+									"externalid": "externalid",
+									"segmentid": "segmentid"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Interviewperson_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Interviewperson_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "map_decisionmaker_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "interviewperson_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_map_decisionmaker",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"categoryid": "categoryid"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Map_decisionmaker_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Map_decisionmaker_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "questions_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "map_decisionmaker_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_questions",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"categoryid": "categoryid",
+									"questiontypeid": "questiontypeid",
+									"questionid": "questionid",
+									"questionlabel": "questionlabel",
+									"matrixdim": "matrixdim",
+									"answeroptionnr": "answeroptionnr",
+									"answeroptioncount": "answeroptioncount"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Questions_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Questions_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "questiontype_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "questions_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_questiontype",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"questiontypeid": "questiontypeid",
+									"questiontype": "questiontype"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Questiontype_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Questiontype_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "segmentation_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "questiontype_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_segmentation",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"segmentid": "segmentid",
+									"categoryid": "categoryid",
+									"segmentname": "segmentname"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Segmentation_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Segmentation_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "survey_copy",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "segmentation_copy",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE stg.brand_tracking_survey",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"questionid": "questionid",
+									"answerid": "answerid",
+									"answeroptionnr": "answeroptionnr"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Survey_blob_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Survey_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-05-10T07:26:08Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/brand_tracking_copy_to_sqldw_new')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "survey_copy",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BlobSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE [brand_tracking].[stg_survey_filter_test]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"interviewpersonid": "interviewpersonid",
+									"categoryid": "categoryid",
+									"questionid": "questionid",
+									"answeroptionnr": "answeroptionnr",
+									"answerid": "answerid"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Survey_blob_source_new",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "Survey_sqldw_target_filter_test",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "Brand Tracking"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-02-10T11:13:05Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/iPaaS_Customer_Price')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Customer_SalesOrganization_DistributionChannel_LookUp",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "truncate stg table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "    select '?Customer='+kunnr+'&SalesOrganization='+vkorg+'&DistributionChannel='+vtweg+'&LeadingZeros=True' as UrlParam,\n  'customer_price_'+kunnr+'_'+vkorg+'_'+vtweg+'.json' as [Filename],\n  kunnr as Customer,vkorg as SalesOrganization,vtweg as DistributionChannel\n  from [SAP_ECC].[KNVV]\nwhere kvgr5 = '01'\n",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_Fields",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_Combination",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Customer_SalesOrganization_DistributionChannel_LookUp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Customer_SalesOrganization_DistributionChannel_LookUp').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 1,
+							"activities": [
+								{
+									"name": "Copy_Data_From_iPaaS",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010"
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "RestCustomerDataShare",
+											"type": "DatasetReference",
+											"parameters": {
+												"UrlParam": "@item().UrlParam"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "iPaaS_in_ProductCatalog_Sink",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									]
+								},
+								{
+									"name": "sink json and identitity data to db",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy_Data_From_iPaaS",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureDataLakeStoreSource",
+											"recursive": true
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": {
+												"value": "@{Concat('delete from [adf_process].[ProciPAASJsonData] where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,'''')}",
+												"type": "Expression"
+											},
+											"sqlWriterStoredProcedureName": "[[adf_process].[usp_ADFInsertIntoProciPAASJsonData]",
+											"sqlWriterTableType": "adf_process.iPAASAssortmentJson",
+											"storedProcedureParameters": {
+												"Customer": {
+													"type": "String",
+													"value": {
+														"value": "@item().Customer",
+														"type": "Expression"
+													}
+												},
+												"DistributionChannel": {
+													"type": "String",
+													"value": {
+														"value": "@item().DistributionChannel",
+														"type": "Expression"
+													}
+												},
+												"PipeLineName": {
+													"type": "String",
+													"value": {
+														"value": "@pipeline().Pipeline",
+														"type": "Expression"
+													}
+												},
+												"SalesOrganization": {
+													"type": "String",
+													"value": {
+														"value": "@item().SalesOrganization",
+														"type": "Expression"
+													}
+												}
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Json"
+													},
+													"sink": {
+														"name": "JsonData",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "DL_to_stg_ProductCatalog_Json",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": "@item().Filename"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ReportingDB_AzureSqlTable",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "parsed json from db to dw",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "sink json and identitity data to db",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "@{Concat('declare @JsonData nvarchar(max)\nset @JsonData = (select JsonData From adf_process.ProciPAASJsonData where Customer = ''', item().Customer,''' and SalesOrganization = ''', item().SalesOrganization, ''' and DistributionChannel = ''', item().DistributionChannel, ''' and PipeLineName = ''', pipeline().Pipeline,\n''')\nselect ''', item().Customer, ''' as Customer, ''', item().SalesOrganization, ''' as SalesOrganization, ''', \nitem().DistributionChannel, ''' as DistributionChannel ,\njson_value(products.value,''$.Id'') ProductId, json_value(plcdates.value, ''$.plc'') Plc, json_value(plcdates.value, ''$.date'') date\nfrom OPENJSON(@JsonData, ''$.Products'') as products \nCross Apply OPENJSON(products.value,''$.plcdates'') plcdates')}\n",
+												"type": "Expression"
+											},
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "SqlDWSink"
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Customer"
+													},
+													"sink": {
+														"name": "Customer",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SalesOrganization"
+													},
+													"sink": {
+														"name": "SalesOrganization",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DistributionChannel"
+													},
+													"sink": {
+														"name": "DistributionChannel",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ProductId",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Product",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Plc",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Plc",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "date",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Date",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "AzureSqlTable1",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "customer_price_list_jason_ipaas_in",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "truncate stg table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_ecc",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "customer_price_list_jason_ipaas_in",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "SAP ECC"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-04-20T10:02:59Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/migration_copy_inventory_data_to_dev_DW')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -29,14 +1982,7 @@
 					{
 						"name": "stg_cross stockwf",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MARA_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -254,14 +2200,7 @@
 					{
 						"name": "stg_cross retsohwf",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MARA_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -479,14 +2418,7 @@
 					{
 						"name": "stg_jde inventory",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MARA_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -686,7 +2618,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "sap_ecc MARA_H",
+								"activity": "stg_china inventory",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -841,7 +2773,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "sap_ecc MARA_H",
+								"activity": "stg_taiwan_inventory",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -993,7 +2925,7 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "sap_ecc MARA_H",
+								"activity": "sap_ecc T001K_H",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -1156,14 +3088,7 @@
 					{
 						"name": "rogaska stockfi",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MARA_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -1281,14 +3206,7 @@
 					{
 						"name": "sap_ecc MARA_H",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MARD_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -1310,7 +3228,7 @@
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
-									"useTypeDefault": true
+									"useTypeDefault": false
 								},
 								"disableMetricsCollection": false
 							},
@@ -3486,14 +5404,7 @@
 					{
 						"name": "sap_ecc MARD_H",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MBEW_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -3515,7 +5426,7 @@
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
-									"useTypeDefault": true
+									"useTypeDefault": false
 								},
 								"disableMetricsCollection": false
 							},
@@ -4061,14 +5972,7 @@
 					{
 						"name": "sap_ecc MBEW_H",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "sap_ecc MSKU_H",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -4090,7 +5994,7 @@
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
-									"useTypeDefault": true
+									"useTypeDefault": false
 								},
 								"disableMetricsCollection": false
 							},
@@ -5248,7 +7152,7 @@
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
-									"useTypeDefault": true
+									"useTypeDefault": false
 								},
 								"disableMetricsCollection": false
 							},
@@ -5546,6 +7450,1474 @@
 						"outputs": [
 							{
 								"referenceName": "dst_migration_sap_ecc_MSKU_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sap_ecc MSLB_H",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [SAP_ECC].[MSLB_H];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": false
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MANDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MANDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MATNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MATNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WERKS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WERKS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CHARG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CHARG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SOBKZ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SOBKZ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LIFNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LIFNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LFGJA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LFGJA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LFMON",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LFMON",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBSPR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBSPR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBLAB",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBLAB",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "LBINS",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBINS",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "LBVLA",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBVLA",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "LBVIN",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBVIN",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "LBILL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBILL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBILQ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBILQ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBVLL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBVLL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBVLQ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBVLQ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBFLL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBFLL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBFLQ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBFLQ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBDLL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBDLL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBEIN",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBEIN",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "LBVEI",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBVEI",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "ERSDA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ERSDA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBJIN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBJIN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBRUE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LBRUE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LBUML",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "LBUML",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "DateStamp",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "src_migration_sap_ecc_MSLB_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "dst_migration_sap_ecc_MSLB_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sap_ecc T001_H",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "sap_ecc MSLB_H",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [SAP_ECC].[T001_H];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": false
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MANDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MANDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUKRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUKRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUTXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUTXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ORT01",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ORT01",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LAND1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LAND1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WAERS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WAERS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SPRAS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SPRAS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KTOPL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KTOPL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WAABW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WAABW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PERIV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PERIV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KOKFI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KOKFI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RCOMP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RCOMP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STCEG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STCEG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FIKRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FIKRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFMCO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFMCO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFMCB",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFMCB",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFMCA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFMCA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TXJCD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TXJCD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FMHRDATE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FMHRDATE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUVAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUVAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FDBUK",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FDBUK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFDIS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFDIS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XVALV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XVALV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XSKFN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XSKFN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KKBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KKBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XMWSN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XMWSN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MREGL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MREGL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XGSBE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XGSBE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XGJRV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XGJRV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XKDFT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XKDFT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XPROD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XPROD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XEINK",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XEINK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XJVAA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XJVAA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XVVWA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XVVWA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XSLTA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XSLTA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFDMM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFDMM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XFDSD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XFDSD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XEXTB",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XEXTB",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EBUKR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EBUKR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KTOP2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KTOP2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "UMKRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "UMKRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUKRS_GLOB",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUKRS_GLOB",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FSTVA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FSTVA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OPVAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OPVAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XCOVR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XCOVR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TXKRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TXKRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WFVAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WFVAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XBBBF",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XBBBF",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XBBBE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XBBBE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XBBBA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XBBBA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XBBKO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XBBKO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XSTDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XSTDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MWSKV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MWSKV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MWSKA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MWSKA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IMPDA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IMPDA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XNEGP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XNEGP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XKKBI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XKKBI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WT_NEWWT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WT_NEWWT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PP_PDATE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PP_PDATE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "INFMT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "INFMT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FSTVARE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FSTVARE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "KOPIM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "KOPIM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DKWEG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DKWEG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OFFSACCT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OFFSACCT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BAPOVAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BAPOVAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XCOS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XCOS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XCESSION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XCESSION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XSPLT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XSPLT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SURCCM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SURCCM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DTPROV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DTPROV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DTAMTC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DTAMTC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DTTAXC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DTTAXC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DTTDSP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DTTDSP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DTAXR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DTAXR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XVATDATE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XVATDATE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PST_PER_VAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PST_PER_VAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FM_DERIVE_ACC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FM_DERIVE_ACC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DateStamp",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "src_migration_sap_ecc_T001_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "dst_migration_sap_ecc_T001_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sap_ecc T001K_H",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "sap_ecc T001_H",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [SAP_ECC].[T001K_H]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": false
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MANDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MANDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BWKEY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BWKEY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUKRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUKRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BWMOD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BWMOD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XBKNG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XBKNG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MLBWA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MLBWA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MLBWV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MLBWV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XVKBW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XVKBW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ERKLAERKOM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ERKLAERKOM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "UPROF",
+											"type": "String"
+										},
+										"sink": {
+											"name": "UPROF",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WBPRO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WBPRO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MLAST",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MLAST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MLASV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MLASV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BDIFP",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "BDIFP",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "XLBPD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XLBPD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XEWRX",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XEWRX",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "X2FDO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "X2FDO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PRSFR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PRSFR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MLCCS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MLCCS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XEFRE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XEFRE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EFREJ",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EFREJ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DateStamp",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "Int32"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "src_migration_sap_ecc_T001K_H",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "dst_migration_sap_ecc_T001K_H",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -10997,1334 +14369,6 @@
 					"openHubDestinationName": "FAIP_C21A",
 					"excludeLastRequest": false
 				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SourceDataset_h8j')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "FiskarsSapBWOpenHub",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "SapOpenHubTable",
-				"schema": [],
-				"typeProperties": {
-					"openHubDestinationName": "FAIP_D20A"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SourceDataset_km7')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "MDS_Services_Production",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"typeProperties": {
-					"tableName": "[[dbo].[v_BIRST_Store_Attributes]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SourceDataset_s3n')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "SapOpenHub1",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "SapOpenHubTable",
-				"structure": [
-					{
-						"name": "OHREQUID",
-						"type": "Int32"
-					},
-					{
-						"name": "DATAPAKID",
-						"type": "Int32"
-					},
-					{
-						"name": "RECORD",
-						"type": "Int32"
-					},
-					{
-						"name": "CURTYPE",
-						"type": "String"
-					},
-					{
-						"name": "FISCPER",
-						"type": "String"
-					},
-					{
-						"name": "FISCVARNT",
-						"type": "String"
-					},
-					{
-						"name": "COMP_CODE",
-						"type": "String"
-					},
-					{
-						"name": "CO_AREA",
-						"type": "String"
-					},
-					{
-						"name": "COUNTRY",
-						"type": "String"
-					},
-					{
-						"name": "SOLD_TO",
-						"type": "String"
-					},
-					{
-						"name": "MATERIAL",
-						"type": "String"
-					},
-					{
-						"name": "DOC_TYPE",
-						"type": "String"
-					},
-					{
-						"name": "SALESDEAL",
-						"type": "String"
-					},
-					{
-						"name": "SHIP_TO",
-						"type": "String"
-					},
-					{
-						"name": "BASE_UOM",
-						"type": "String"
-					},
-					{
-						"name": "CURRENCY",
-						"type": "String"
-					},
-					{
-						"name": "BILL_TYPE",
-						"type": "String"
-					},
-					{
-						"name": "PSTNG_DATE",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZCATTR2",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZG_ABSMG",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VRPRS",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV100",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV101",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV102",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV110",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV200",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV201",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV202",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV203",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV204",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV205",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV206",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV208",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV209",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV210",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV211",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV212",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV213",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV215",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV216",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV217",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV218",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV231",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV232",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV233",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV234",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV235",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV237",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV238",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV239",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV315",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV800",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZBRAND",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZG_VV220",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV240",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV241",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV222",
-						"type": "Decimal"
-					},
-					{
-						"name": "CALDAY",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZBUS_UNIT",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZG_VV104",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV223",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV224",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV225",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/Z_LNTP_IN",
-						"type": "String"
-					},
-					{
-						"name": "/BIC/ZG_VV106",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV111",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV243",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV244",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV801",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV226",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV249",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZG_VV250",
-						"type": "Decimal"
-					},
-					{
-						"name": "/BIC/ZPUR_RI",
-						"type": "String"
-					},
-					{
-						"name": "REC_TYPE",
-						"type": "String"
-					}
-				],
-				"typeProperties": {
-					"openHubDestinationName": "FAIP_C21A",
-					"excludeLastRequest": false
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SourceDataset_wqj')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "MDS_Services_Production",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "SqlServerTable",
-				"typeProperties": {
-					"tableName": "[[dbo].[v_BIRST_Local_Product_Attributes]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SourceDataset_xy4')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "SapOpenHub_test_FBP",
-					"type": "LinkedServiceReference"
-				},
-				"annotations": [],
-				"type": "SapOpenHubTable",
-				"typeProperties": {
-					"openHubDestinationName": "FAIP_C21A",
-					"excludeLastRequest": false
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/2LIS_11_VAHDR_SAP_to_DB_FULL')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "2LIS_11_VAHDR_FULL",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "VBAK_BSTNK_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_ECC].[stg_DW_2LIS_11_VAHDR_FULL]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDW",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "2LIS_11_VAHDR_DW_to_DB",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAHDR_FULL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_11_VAHDR_DW_to_DB",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "2LIS_11_VAHDR_SAP_to_DL_FULL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "Development/SAP ECC Aecorsoft/2LIS_11_VAHDR_FULL.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": null,
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					},
-					{
-						"name": "2LIS_11_VASTH_SAP_to_DL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAHDR_DL_to_stg_FULL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "Development/SAP ECC Aecorsoft/2LIS_11_VASTH_FULL.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": null,
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					},
-					{
-						"name": "2LIS_11_VASTH_DL_to_stg_FULL",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VASTH_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AvroSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_ecc.[2lis_11_vasth]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "nebidatadevBlob",
-									"type": "LinkedServiceReference"
-								},
-								"enableCompression": true
-							},
-							"enableSkipIncompatibleRow": true,
-							"redirectIncompatibleRowSettings": {
-								"linkedServiceName": {
-									"referenceName": "DataLakeStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "SAP-ECC/SAP_ECC_error_rows"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ROCANCEL",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROCANCEL",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BESTK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BESTK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FKSAK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FKSAK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FKSTK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FKSTK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GBSTK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GBSTK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LFGSK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LFGSK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LFSTK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LFSTK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VBTYP",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBTYP",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ABSTK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ABSTK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AEDAT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AEDAT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "HDALL",
-											"type": "String"
-										},
-										"sink": {
-											"name": "HDALL",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "HDALS",
-											"type": "String"
-										},
-										"sink": {
-											"name": "HDALS",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MANEK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MANEK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ZCMGST",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ZCMGST",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ODQ_CHANGEMODE",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ODQ_CHANGEMODE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ODQ_ENTITYCNTR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ODQ_ENTITYCNTR",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "2LIS_11_VASTH_DL_FULL_AVRO",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "2LIS_11_VASTH_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Partition_Switch_2LIS_11_VAHDR",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAHDR_DW_to_DB",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_2LIS_11_VAHDR]"
-						},
-						"linkedServiceName": {
-							"referenceName": "REPORTINGDEV",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "2LIS_11_VAHDR_DL_to_stg_FULL",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAHDR_SAP_to_DL_FULL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AvroSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_ecc].[2lis_11_vahdr]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "nebidatadevBlob",
-									"type": "LinkedServiceReference"
-								},
-								"enableCompression": true
-							},
-							"enableSkipIncompatibleRow": true,
-							"redirectIncompatibleRowSettings": {
-								"linkedServiceName": {
-									"referenceName": "DataLakeStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "SAP-ECC/SAP_ECC_error_rows"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ROCANCEL",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROCANCEL",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ANGDT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ANGDT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AUART",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AUART",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AUGRU",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AUGRU",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BNDDT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BNDDT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BUKRS",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BUKRS",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ERDAT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ERDAT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FAKSK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FAKSK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "HWAER",
-											"type": "String"
-										},
-										"sink": {
-											"name": "HWAER",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KUNNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KUNNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KURST",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KURST",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KVGR1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KVGR1",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KVGR2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KVGR2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KVGR3",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KVGR3",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KVGR4",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KVGR4",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "KVGR5",
-											"type": "String"
-										},
-										"sink": {
-											"name": "KVGR5",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LIFSK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LIFSK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PVRTNR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PVRTNR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "STWAE",
-											"type": "String"
-										},
-										"sink": {
-											"name": "STWAE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VBTYP",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBTYP",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VDATU",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VDATU",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VKBUR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VKBUR",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VKGRP",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VKGRP",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VKORG",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VKORG",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VTWEG",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VTWEG",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "WAERK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "WAERK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IHREZ",
-											"type": "String"
-										},
-										"sink": {
-											"name": "IHREZ",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SPARA",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SPARA",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VGTYP_AK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VGTYP_AK",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ANZAU",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ANZAU",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PERIV",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PERIV",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ODQ_CHANGEMODE",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ODQ_CHANGEMODE",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ODQ_ENTITYCNTR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ODQ_ENTITYCNTR",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "2LIS_11_VAHDR_DL_FULL_AVRO",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "2LIS_11_VAHDR_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "VBAK_BSTNK_SAP_to_DL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VASTH_DL_to_stg_FULL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "Development/SAP ECC Aecorsoft/VBAK_LITE.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": null,
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					},
-					{
-						"name": "VBAK_BSTNK_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "VBAK_BSTNK_SAP_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": false,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_ecc.vbak_bstnk",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "nebidatadevBlob",
-									"type": "LinkedServiceReference"
-								},
-								"path": "temppolybasecontainer",
-								"enableCompression": true
-							},
-							"enableSkipIncompatibleRow": true,
-							"redirectIncompatibleRowSettings": {
-								"linkedServiceName": {
-									"referenceName": "DataLakeStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "SAP-ECC/SAP_ECC_error_rows"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VBELN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VBELN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BSTNK",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BSTNK",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "VBAK_BSTNK_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "VBAK_BSTNK_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/TR_Sales_1_FULL"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-10-29T08:16:48Z"
 			},
 			"dependsOn": []
 		}
