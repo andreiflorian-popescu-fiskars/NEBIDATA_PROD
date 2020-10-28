@@ -1,0 +1,705 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Prod"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/CHINA_from_DL_to_STG_Retail_Sales')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Retail Sales from DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "from FTP to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_china].[retail_sales_import];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "appoval date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "approval date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Transaction ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Transaction ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Transaction Time",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Transaction Time",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales order no.",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales Order No.",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sold quantity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sold quantity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Total Sales Amount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Total Sales Amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales value in entity currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales value in entity currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IGP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IGP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Standard cost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Standard cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "currency id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency id",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "China_Sales_DL_Out_UAT_FIx",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "China_Retail_Sales_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_sales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Retail Sales from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_china].[usp_retail_sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "from FTP to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "China(SH) Global_sales_????????.csv",
+									"useBinaryTransfer": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ""
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "China_UAT_Sales_Fix",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "China_UAT_inbound_DL_Sales_FIx",
+								"type": "DatasetReference"
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "China"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/China_Sales_DL_Out_UAT_FIx')]",
+				"[concat(variables('factoryId'), '/datasets/China_Retail_Sales_DW')]",
+				"[concat(variables('factoryId'), '/datasets/China_UAT_Sales_Fix')]",
+				"[concat(variables('factoryId'), '/datasets/China_UAT_inbound_DL_Sales_FIx')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/China_Retail_Sales_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "approval date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Transaction ID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Transaction Time",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sales Order No.",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sold quantity",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Total Sales Amount",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sales value in entity currency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IGP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Standard cost",
+						"type": "nvarchar"
+					},
+					{
+						"name": "currency id",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_china",
+					"table": "retail_sales_import"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/China_Sales_DL_Out_FIX')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "China(SH) Global Sales report_20191201.txt",
+						"folderPath": "China/Inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/China_Sales_DL_Out_UAT_FIx')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "China(SH) Global_sales_20201025.txt",
+						"folderPath": "China/Inbound/China_Sales_Retail"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "appoval date",
+						"type": "String"
+					},
+					{
+						"name": "Date",
+						"type": "String"
+					},
+					{
+						"name": "Transaction ID",
+						"type": "String"
+					},
+					{
+						"name": "Transaction Time",
+						"type": "String"
+					},
+					{
+						"name": "Sales order no.",
+						"type": "String"
+					},
+					{
+						"name": "IC",
+						"type": "String"
+					},
+					{
+						"name": "Customer Code",
+						"type": "String"
+					},
+					{
+						"name": "Product code",
+						"type": "String"
+					},
+					{
+						"name": "Sold quantity",
+						"type": "String"
+					},
+					{
+						"name": "Total Sales Amount",
+						"type": "String"
+					},
+					{
+						"name": "Sales value in entity currency",
+						"type": "String"
+					},
+					{
+						"name": "IGP",
+						"type": "String"
+					},
+					{
+						"name": "Standard cost",
+						"type": "String"
+					},
+					{
+						"name": "currency id",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/China_UAT_Sales_Fix')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP04_DIRECT",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "China(SH) Global_sales_20201019.csv",
+						"folderPath": "CIM/prod/inbound/CHINA/UAT"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": false,
+					"nullValue": "NA",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/China_UAT_inbound_DL_Sales_FIx')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"folderPath": "China/Inbound/China_Sales_Retail"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": []
+		}
+	]
+}
