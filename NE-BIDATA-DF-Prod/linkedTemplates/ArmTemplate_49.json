@@ -13,6 +13,267 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/GMD_DimStorageLocation to REPORTINGPROD')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copy virtual dimension table to reporting db.",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "GMD_DimStorageLocation_to_REPORTINGPROD",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "truncate table [gmd].[DimStorageLocation];"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "StorageLocationKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "StorageLocationKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LegacySystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "WarehouseCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "WarehouseKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "StoreKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Plant",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationType",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationType",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationIdentifier",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationIdentifier",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "StorageLocationCountryCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "StorageLocationCountryCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DW_GMD_DimStorageLocation_DW_out",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DW_GMD_DimStorageLocation_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "GMD_DimStorageLocation_to_REPORTINGPROD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "Supply Chain"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-02-10T19:12:27Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/HFM_CurrencyRate_to_REPORTINGDEV')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -7686,118 +7947,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2019-11-08T13:19:11Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/MAKT_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "MAKT_DL_to_stg",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "SAP-ECC/MAKT.txt"
-							},
-							{
-								"name": "Destination",
-								"value": "[[stg_ECC].[MAKT]"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "AzureDataLakeStoreSource",
-								"recursive": false
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBatchSize": 10000,
-								"preCopyScript": "Truncate table [stg_SAP_ECC].[MAKT]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"columnMappings": {
-									"MAKTG": "MAKTG",
-									"MAKTX": "MAKTX",
-									"MANDT": "MANDT",
-									"MATNR": "MATNR",
-									"SPRAS": "SPRAS"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "MAKT_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SAP_ECC_MAKT",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "MAKT_stg_to_DW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "MAKT_DL_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_SAP_ECC].[stg_DW_MAKT]"
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "SAP ECC/MD_Material"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-11-08T09:24:41Z"
 			},
 			"dependsOn": []
 		}
