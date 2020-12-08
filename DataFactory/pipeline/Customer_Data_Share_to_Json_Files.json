@@ -301,6 +301,87 @@
 					},
 					"firstRowOnly": false
 				}
+			},
+			{
+				"name": "Create file and update control table",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_iPaaS_Values",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_iPaaS_Values').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "To_Files",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT (\n\tSELECT top 1\n\t\tcds.[Partner Number of Receiver] as partnerNumber\n\t\t,cds.[Document #] as documentNumber\n\t\t,cds.[Creation Date] as creationDate\n\t\t,cds.[Creation Time] as creationTime\n\t\t,\n\t\t(\n\t\t\tSELECT\n\t\t\t\t[Line#] AS 'line'\n\t\t\t\t,[Vendor's Item] AS 'materialNumber'\n\t\t\t\t,[Customer's Material Number] AS 'customerMaterialNumber'\n\t\t\t\t,[Discontinued Status] AS 'discountinuedStatus'\n\t\t\t\t,[Material's Description] AS 'materialDescription'\n\t\t\t\t,[Expiration Date] AS 'expirationDate'\n\t\t\t\t,[UPC] AS 'UPC'\n\t\t\t\t,[Plant] AS 'plant'\n\t\t\t\t,[QTY Ordered] AS 'quantity'\n\t\t\t\t,[UOM forQTY Ordered] AS 'UOM'\n\t\t\t\t,[Future Date] AS 'futureDate'\n\t\t\t\t,[Future Quantity] AS 'futureQuantity'\n\t\t\tFROM \n\t\t\t[customer_datashare].[Customer_Data_Share_Out] cds_in\n\t\t\twhere \n\t\t\t\tcds_in.[Partner Number of Receiver] = cds.[Partner Number of Receiver]\n\t\t\t\tAND cds_in.[Document #] = cds.[Document #]\n\t\t\t\tAND cds_in.[Creation Date] = cds.[Creation Date]\n\t\t\t\tAND cds_in.[Creation Time] = cds.[Creation Time]\n\t\t\t order by line#\n\t\t\tFOR JSON PATH\n\t\t) as items\n\tFROM [customer_datashare].[Customer_Data_Share_Out] cds\n\tWHERE [Partner Number of Receiver] = '@{Item().customer}'\n\tand [Sales_Organisation] = '@{Item().SalesOrganization}'\n\tand [Distribution_Channel] = '@{Item().DistributionChannel}'\n\tORDER BY\n\t[Line#]\n\tFOR JSON PATH, WITHOUT_ARRAY_WRAPPER \n) as JsonColumn",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureDataLakeStoreWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "AzureSqlTable1",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "CDS_Json_Files",
+									"type": "DatasetReference",
+									"parameters": {
+										"JsonFileName": "@item().JsonFileName"
+									}
+								}
+							]
+						}
+					]
+				}
 			}
 		],
 		"folder": {
