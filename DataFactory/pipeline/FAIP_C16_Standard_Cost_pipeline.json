@@ -75,7 +75,7 @@
 								"source": {
 									"type": "RelationalSource",
 									"query": {
-										"value": "WITH\n\tSET plant AS \n\t{ [0PLANT].[@{item().Plant}]}\n\nSELECT\n\t{ [Measures].[0AMOUNTFX],\n\t[Measures].[0AMOUNTVR],\n\t[Measures].[0LOTSIZE_CM],\n\t[Measures].[0PRDPLN_QTY] } ON COLUMNS,\n\t\nNON EMPTY { \n\tplant.MEMBERS*\n\t[0MATERIAL].[LEVEL01].MEMBERS *\n\t[0COSTVERS].[LEVEL01].MEMBERS *\n\t[0COSTVAR].[LEVEL01].MEMBERS *\n[0FISCVARNT].[LEVEL01].MEMBERS*\n[0FISCPER].[LEVEL01].MEMBERS*\n[0CURTYPE].[LEVEL01].MEMBERS\n} \nDIMENSION PROPERTIES\n\n[0PLANT].[20PLANT],\n[0MATERIAL].[20MATERIAL],\n[0COSTVERS].[20COSTVERS],\n[0COSTVAR].[20COSTVAR],\n[0FISCVARNT].[20FISCVARNT],\n[0CURTYPE].[10CURTYPE],\n[0CURTYPE].[20CURTYPE],\n[0FISCPER].[10FISCPER],\n[0FISCPER].[20FISCPER]\n\nON ROWS\nFROM $FAIP_C16\nwhere ([0FISCVARNT].[K4],[0COSTVAR].[F001],[0CURTYPE].[30],[0FISCYEAR].[@{Item().FiscYear}])",
+										"value": "WITH\n    SET plant AS \n    { [0PLANT].[@{item().Plant}]}\n \nSELECT\n    {\n    [Measures].[0AMOUNTFX],\n    [Measures].[0AMOUNTVR],\n    [Measures].[0LOTSIZE_CM],\n    [Measures].[0PRDPLN_QTY]\n    } ON COLUMNS,\n    \nNON EMPTY\n    { \n    plant.MEMBERS *\n    [0MATERIAL].[LEVEL01].MEMBERS *\n    [0COSTVERS].[LEVEL01].MEMBERS *\n    [0FISCPER].[LEVEL01].MEMBERS\n    }\nDIMENSION PROPERTIES\n \n    [0PLANT].[20PLANT],\n    [0MATERIAL].[20MATERIAL],\n    [0COSTVERS].[20COSTVERS],\n    [0FISCPER].[10FISCPER],\n    [0FISCPER].[20FISCPER]\n \nON ROWS\nFROM $FAIP_C16\nwhere ([0FISCVARNT].[K4],[0COSTVAR].[F001],[0CURTYPE].[30],[0FISCYEAR].[@{Item().FiscYear}])",
 										"type": "Expression"
 									}
 								},
@@ -103,6 +103,7 @@
 			},
 			{
 				"name": "copy_data_from_datalake_to_sqldw",
+				"description": "This Copy data activity is updated on 22.12.2020 / Jan L / Source dataset has now 9 input columns, old version had 13 columns",
 				"type": "Copy",
 				"dependsOn": [
 					{
@@ -131,8 +132,35 @@
 				],
 				"typeProperties": {
 					"source": {
-						"type": "AzureDataLakeStoreSource",
-						"recursive": true
+						"type": "DelimitedTextSource",
+						"additionalColumns": [
+							{
+								"name": "[0COSTVAR.LEVEL01.20COSTVAR]",
+								"value": "F001"
+							},
+							{
+								"name": "[0FISCVARNT.LEVEL01.20FISCVARNT]",
+								"value": "K4"
+							},
+							{
+								"name": "[0CURTYPE.LEVEL01.10CURTYPE]",
+								"value": "Group currency"
+							},
+							{
+								"name": "[0CURTYPE.LEVEL01.20CURTYPE]",
+								"value": "30"
+							}
+						],
+						"storeSettings": {
+							"type": "AzureDataLakeStoreReadSettings",
+							"recursive": false,
+							"wildcardFolderPath": "sapbwextract/FAIP_C16",
+							"wildcardFileName": "*.txt",
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
 					},
 					"sink": {
 						"type": "SqlDWSink",
@@ -156,32 +184,149 @@
 					"dataIntegrationUnits": 0,
 					"translator": {
 						"type": "TabularTranslator",
-						"columnMappings": {
-							"[0PLANT].[LEVEL01].[20PLANT]": "0PLANT.LEVEL01.20PLANT",
-							"[0MATERIAL].[LEVEL01].[20MATERIAL]": "0MATERIAL.LEVEL01.20MATERIAL",
-							"[0COSTVERS].[LEVEL01].[20COSTVERS]": "0COSTVERS.LEVEL01.20COSTVERS",
-							"[0COSTVAR].[LEVEL01].[20COSTVAR]": "0COSTVAR.LEVEL01.20COSTVAR",
-							"[0FISCVARNT].[LEVEL01].[20FISCVARNT]": "0FISCVARNT.LEVEL01.20FISCVARNT",
-							"[0FISCPER].[LEVEL01].[10FISCPER]": "0FISCPER.LEVEL01.10FISCPER",
-							"[0FISCPER].[LEVEL01].[20FISCPER]": "0FISCPER.LEVEL01.20FISCPER",
-							"[0CURTYPE].[LEVEL01].[10CURTYPE]": "0CURTYPE.LEVEL01.10CURTYPE",
-							"[0CURTYPE].[LEVEL01].[20CURTYPE]": "0CURTYPE.LEVEL01.20CURTYPE",
-							"[Measures].[0AMOUNTFX]": "Measures.0AMOUNTFX",
-							"[Measures].[0AMOUNTVR]": "Measures.0AMOUNTVR",
-							"[Measures].[0LOTSIZE_CM]": "Measures.0LOTSIZE_CM",
-							"[Measures].[0PRDPLN_QTY]": "Measures.0PRDPLN_QTY"
-						}
+						"mappings": [
+							{
+								"source": {
+									"name": "[0PLANT].[LEVEL01].[20PLANT]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0PLANT.LEVEL01.20PLANT",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0MATERIAL].[LEVEL01].[20MATERIAL]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0MATERIAL.LEVEL01.20MATERIAL",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0COSTVERS].[LEVEL01].[20COSTVERS]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0COSTVERS.LEVEL01.20COSTVERS",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0FISCPER].[LEVEL01].[10FISCPER]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0FISCPER.LEVEL01.10FISCPER",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0FISCPER].[LEVEL01].[20FISCPER]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0FISCPER.LEVEL01.20FISCPER",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[Measures].[0AMOUNTFX]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Measures.0AMOUNTFX",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[Measures].[0AMOUNTVR]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Measures.0AMOUNTVR",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[Measures].[0LOTSIZE_CM]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Measures.0LOTSIZE_CM",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[Measures].[0PRDPLN_QTY]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Measures.0PRDPLN_QTY",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0COSTVAR.LEVEL01.20COSTVAR]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0COSTVAR.LEVEL01.20COSTVAR",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0FISCVARNT.LEVEL01.20FISCVARNT]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0FISCVARNT.LEVEL01.20FISCVARNT",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0CURTYPE.LEVEL01.10CURTYPE]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0CURTYPE.LEVEL01.10CURTYPE",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "[0CURTYPE.LEVEL01.20CURTYPE]",
+									"type": "String"
+								},
+								"sink": {
+									"name": "0CURTYPE.LEVEL01.20CURTYPE",
+									"type": "String"
+								}
+							}
+						]
 					}
 				},
 				"inputs": [
 					{
-						"referenceName": "FAIP_C16_datalake_source",
+						"referenceName": "FAIP_C16_DL_out",
 						"type": "DatasetReference"
 					}
 				],
 				"outputs": [
 					{
-						"referenceName": "FAIP_C16_sqldw_target",
+						"referenceName": "FAIP_C16_DW_target",
 						"type": "DatasetReference"
 					}
 				]
