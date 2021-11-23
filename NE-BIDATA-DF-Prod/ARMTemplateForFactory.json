@@ -811,11 +811,11 @@
 			"type": "string",
 			"defaultValue": "JDE/inbound"
 		},
-		"JDE_DL_folder_properties_typeProperties_fileName": {
+		"JDE_CSV_DL_folder_properties_typeProperties_fileName": {
 			"type": "string",
-			"defaultValue": ""
+			"defaultValue": "*.csv"
 		},
-		"JDE_DL_folder_properties_typeProperties_folderPath": {
+		"JDE_CSV_DL_folder_properties_typeProperties_folderPath": {
 			"type": "string",
 			"defaultValue": "JDE/inbound"
 		},
@@ -1460,6 +1460,14 @@
 		},
 		"SSIS-IR_properties_typeProperties_ssisProperties_customSetupScriptProperties_sasToken": {
 			"type": "secureString"
+		},
+		"JDE_TXT_DL_folder_properties_typeProperties_fileName": {
+			"type": "string",
+			"defaultValue": "*.txt"
+		},
+		"JDE_TXT_DL_folder_properties_typeProperties_folderPath": {
+			"type": "string",
+			"defaultValue": "JDE/inbound"
 		}
 	},
 	"variables": {
@@ -35067,7 +35075,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 3,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -35468,7 +35476,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 3,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -35483,7 +35491,7 @@
 						}
 					},
 					{
-						"name": "Delete",
+						"name": "Delete -365 days",
 						"type": "Delete",
 						"dependsOn": [
 							{
@@ -35510,9 +35518,9 @@
 							"enableLogging": false,
 							"storeSettings": {
 								"type": "AzureDataLakeStoreReadSettings",
-								"recursive": true,
+								"recursive": false,
 								"modifiedDatetimeEnd": {
-									"value": "@{adddays(utcnow(),-1)}",
+									"value": "@{adddays(utcnow(),-365)}",
 									"type": "Expression"
 								},
 								"wildcardFileName": "payments_accounting_report*.csv",
@@ -36027,7 +36035,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 3,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -56067,6 +56075,46 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Create_OrderReconciliationReport')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Create_OrderReconciliationReport",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ecom_order_reconciliation].[Create_OrderReconciliationReport]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation/OrderCombination"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Cross_DataLakeArchiveAndCleaning')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -71476,7 +71524,13 @@
 						"type": "Copy",
 						"dependsOn": [
 							{
-								"activity": "DataLakeFolderCleaning",
+								"activity": "DataLakeFolderCleaning CSV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "DataLakeFolderCleaning TXT",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -71868,11 +71922,11 @@
 						]
 					},
 					{
-						"name": "DataLakeFolderCleaning",
+						"name": "DataLakeFolderCleaning CSV",
 						"type": "Delete",
 						"dependsOn": [
 							{
-								"activity": "Daily files to backup folder",
+								"activity": "Daily CSV files to backup folder",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -71888,7 +71942,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "JDE_DL_folder",
+								"referenceName": "JDE_CSV_DL_folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							},
@@ -72087,7 +72141,7 @@
 						}
 					},
 					{
-						"name": "Daily files to backup folder",
+						"name": "Daily TXT files to backup folder",
 						"type": "Copy",
 						"dependsOn": [
 							{
@@ -72110,8 +72164,8 @@
 								"type": "DelimitedTextSource",
 								"storeSettings": {
 									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true,
-									"wildcardFileName": "*.*"
+									"recursive": false,
+									"wildcardFileName": "*.txt"
 								},
 								"formatSettings": {
 									"type": "DelimitedTextReadSettings"
@@ -72825,6 +72879,93 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "Daily CSV files to backup folder",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"wildcardFileName": "*.csv"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "JDE_STG_datalake_inbound_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "JDE_STG_datalake_inbound_backup_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "DataLakeFolderCleaning TXT",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Daily TXT files to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "JDE_TXT_DL_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false
+						}
 					}
 				],
 				"policy": {
@@ -72856,7 +72997,7 @@
 				"[concat(variables('factoryId'), '/datasets/JDE_Item_Branch_F4102_VW_DL_target')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_Item_Master_F4101_VW_source')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_Item_Master_F4101_VW_DL_target')]",
-				"[concat(variables('factoryId'), '/datasets/JDE_DL_folder')]",
+				"[concat(variables('factoryId'), '/datasets/JDE_CSV_DL_folder')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_GL_Amount_VW_source')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_STG_datalake_inbound_folder')]",
@@ -72867,6 +73008,7 @@
 				"[concat(variables('factoryId'), '/datasets/JDE_Customer_VW_DW')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_JDE_Customer_VW')]",
 				"[concat(variables('factoryId'), '/datasets/MDS_CIM_JDE_Item_VW')]",
+				"[concat(variables('factoryId'), '/datasets/JDE_TXT_DL_folder')]",
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_GL_Amount_VW_DL_target')]"
 			]
@@ -72898,7 +73040,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "JDE_DL_folder",
+								"referenceName": "JDE_CSV_DL_folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							},
@@ -73066,7 +73208,7 @@
 				"lastPublishTime": "2020-01-20T13:41:14Z"
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/JDE_DL_folder')]",
+				"[concat(variables('factoryId'), '/datasets/JDE_CSV_DL_folder')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_GL_Amount_VW_source')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_STG_datalake_inbound_folder')]",
 				"[concat(variables('factoryId'), '/datasets/JDE_STG_datalake_inbound_backup_folder')]",
@@ -75112,7 +75254,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -203329,7 +203471,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/JDE_DL_folder')]",
+			"name": "[concat(parameters('factoryName'), '/JDE_CSV_DL_folder')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -203352,8 +203494,8 @@
 						"skipLineCount": 0,
 						"firstRowAsHeader": false
 					},
-					"fileName": "[parameters('JDE_DL_folder_properties_typeProperties_fileName')]",
-					"folderPath": "[parameters('JDE_DL_folder_properties_typeProperties_folderPath')]"
+					"fileName": "[parameters('JDE_CSV_DL_folder_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('JDE_CSV_DL_folder_properties_typeProperties_folderPath')]"
 				}
 			},
 			"dependsOn": [
@@ -265245,43 +265387,35 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/Create_OrderReconciliationReport')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
+			"name": "[concat(parameters('factoryName'), '/JDE_TXT_DL_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"activities": [
-					{
-						"name": "Create_OrderReconciliationReport",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[ecom_order_reconciliation].[Create_OrderReconciliationReport]"
-						},
-						"linkedServiceName": {
-							"referenceName": "BIDATA_PROD_SQL_DW",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "eComOrderReconciliation/OrderCombination"
+					"name": "JDE Import"
 				},
-				"annotations": []
+				"annotations": [],
+				"type": "AzureDataLakeStoreFile",
+				"typeProperties": {
+					"format": {
+						"type": "TextFormat",
+						"columnDelimiter": ",",
+						"rowDelimiter": "",
+						"nullValue": "\\N",
+						"treatEmptyAsNull": true,
+						"skipLineCount": 0,
+						"firstRowAsHeader": false
+					},
+					"fileName": "[parameters('JDE_TXT_DL_folder_properties_typeProperties_fileName')]",
+					"folderPath": "[parameters('JDE_TXT_DL_folder_properties_typeProperties_folderPath')]"
+				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
 			]
 		}
 	]
