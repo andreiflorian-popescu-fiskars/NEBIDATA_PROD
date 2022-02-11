@@ -547,6 +547,10 @@
 			"type": "string",
 			"defaultValue": "RG-SE-IN-NE-Test02-BIDATA"
 		},
+		"CustomerDataShareREST_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://8d5f97b8.eu-de.apigw.appdomain.cloud/assortment/v2/query"
+		},
 		"CustomerDataShare_Images_FTP_properties_typeProperties_host": {
 			"type": "string",
 			"defaultValue": "10.202.4.60"
@@ -642,6 +646,10 @@
 		"ImageFTP_properties_typeProperties_userName": {
 			"type": "string",
 			"defaultValue": "ftpadmin"
+		},
+		"KeyVaultTest_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://ne-bidata-key-vault-test.vault.azure.net/"
 		},
 		"MDS_Services_Production_properties_typeProperties_userName": {
 			"type": "string",
@@ -65898,7 +65906,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlDWSource",
-								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [customer_datashare].[Product_Catalog_Control]",
+								"sqlReaderQuery": "  select '?Customer='+customer+'&SalesOrganization='+[SalesOrganization]+'&DistributionChannel='+[DistributionChannel]+'&PLCStart=20&PLCEnd=50'+'&LeadingZeros=True' as UrlParam,\n  customer+'_'+[SalesOrganization]+'_'+[DistributionChannel]+'.json' as [Filename],\n  [Customer],[SalesOrganization],[DistributionChannel]\n  from [customer_datashare].[Product_Catalog_Control]",
 								"partitionOption": "None"
 							},
 							"dataset": {
@@ -78978,6 +78986,46 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Salesforce_CRM_Order_Fields')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "STG to eCom table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[ecom_order_reconciliation].[SalesforceCRM_Order_Fields]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation/Salesforce_CRM"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TEST-MARA_SAP_to_DL_with_auto_start_stop')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -80997,6 +81045,305 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_SP_SAP_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VBPA_SP_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AvroSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ECC].[VBPA_SP]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "SAP-ECC/SAP_ECC_error_rows"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LIFNR"
+										},
+										"sink": {
+											"name": "LIFNR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_SP_AVRO",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_SP_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VBPA_SP_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_SP_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_VBPA_SP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "VBPA_SP_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "VBPA_SP_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [Partition_Switch].[VBPA_SP_LOAD]",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VBELN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VBELN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSNR",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "POSNR",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PARVW",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PARVW",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADRNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADRNR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LIFNR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LIFNR",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VBPA_SP_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VBPA_SP_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Partition_Switch_VBPA_SP",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VBPA_SP_DW_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_VBPA_SP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGDEV",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/VBPA_SP_AVRO')]",
+				"[concat(variables('factoryId'), '/datasets/VBPA_SP_stg')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/datasets/VBPA_SP_DW')]",
+				"[concat(variables('factoryId'), '/datasets/VBPA_SP_DB')]",
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]",
+				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]",
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/VBPA_WE_SAP_to_DB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -81604,6 +81951,344 @@
 				"[concat(variables('factoryId'), '/datasets/VBPA_ZS_DW')]",
 				"[concat(variables('factoryId'), '/datasets/VBPA_ZS_DB')]",
 				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]",
+				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]",
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEKP_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VEKP_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ECC].[VEKP]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "SAP-ECC/SAP_ECC_error_rows"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "HANDLE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HANDLE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ZZTRACK",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ZZTRACK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VENUM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VENUM",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VEKP_TXT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VEKP_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VEKP_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VEKP_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_VEKP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/VEKP_TXT')]",
+				"[concat(variables('factoryId'), '/datasets/VEKP_stg')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]",
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEVW_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VEVW_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ECC].[VEVW]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"enableSkipIncompatibleRow": true,
+							"redirectIncompatibleRowSettings": {
+								"linkedServiceName": {
+									"referenceName": "DataLakeStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "SAP-ECC/SAP_ECC_error_rows"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "MANDT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MANDT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HANDLE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HANDLE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OBJECT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OBJECT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "OBJKEY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OBJKEY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TSTAMP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TSTAMP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DIRECTION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DIRECTION",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "VEVW_TXT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "VEVW_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "VEVW_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "VEVW_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_VEVW]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/VEVW_TXT')]",
+				"[concat(variables('factoryId'), '/datasets/VEVW_stg')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]",
 				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
 			]
@@ -131805,6 +132490,38 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/CustomerDataShareREST')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "CustomerDataShareREST",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"UrlParam": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": {
+						"value": "@dataset().UrlParam",
+						"type": "Expression"
+					},
+					"requestMethod": "GET",
+					"additionalHeaders": {
+						"Accept": "application/json",
+						"X-IBM-Client-ID": "429745b7-6636-4d9e-8974-b64e0c904ef6"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/CustomerDataShareREST')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerPriceList')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -165610,6 +166327,206 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_SP_AVRO')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Avro",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "VBPA_SP.AVRO",
+						"folderPath": "SAP-ECC"
+					}
+				},
+				"schema": {
+					"type": "record",
+					"name": "HybridDelivery.ClientLibraryJob",
+					"fields": [
+						{
+							"name": "VBELN",
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						{
+							"name": "POSNR",
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						{
+							"name": "PARVW",
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						{
+							"name": "ADRNR",
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						{
+							"name": "LIFNR",
+							"type": [
+								"string",
+								"null"
+							]
+						}
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_SP_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "VBELN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "POSNR",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PARVW",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADRNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LIFNR",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "Partition_Switch",
+					"table": "VBPA_SP_LOAD"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_SP_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "VBELN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "POSNR",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PARVW",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADRNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LIFNR",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "SAP_ECC",
+					"table": "VBPA_SP"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VBPA_SP_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDW",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "VBELN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "POSNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PARVW",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADRNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LIFNR",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"tableName": "[[stg_ECC].[VBPA_SP]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/VBPA_WE_AVRO')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -166551,6 +167468,213 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEKP_TXT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "VEKP.txt",
+						"folderPath": "SAP-ECC"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "MANDT|HANDLE|OBJECT|OBJKEY|TSTAMP|DIRECTION",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEKP_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "HANDLE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ZZTRACK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VENUM",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_ECC",
+					"table": "VEKP"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEVW_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HANDLE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OBJECT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OBJKEY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "TSTAMP",
+						"type": "date"
+					},
+					{
+						"name": "DIRECTION",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "SAP_ECC",
+					"table": "VEVW"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEVW_TXT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": "VEVW.txt",
+						"folderPath": "SAP-ECC"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "MANDT|HANDLE|OBJECT|OBJKEY|TSTAMP|DIRECTION",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/VEVW_stg')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "SAP ECC/TR_HandlingUnit"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HANDLE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OBJECT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OBJKEY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "TSTAMP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DIRECTION",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_ECC",
+					"table": "VEVW"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
@@ -177619,6 +178743,33 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/CustomerDataShareREST')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "RestService",
+				"typeProperties": {
+					"url": "[parameters('CustomerDataShareREST_properties_typeProperties_url')]",
+					"enableServerCertificateValidation": true,
+					"authenticationType": "Anonymous",
+					"authHeaders": {
+						"APIKey": {
+							"type": "AzureKeyVaultSecret",
+							"store": {
+								"referenceName": "KeyVaultTest",
+								"type": "LinkedServiceReference"
+							},
+							"secretName": "AssortmentAPIKey"
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/KeyVaultTest')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CustomerDataShare_Images_FTP')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -177851,6 +179002,19 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/integrationRuntimes/SelfHostedIntegrationRuntime')]"
 			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/KeyVaultTest')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('KeyVaultTest_properties_typeProperties_baseUrl')]"
+				}
+			},
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/MDS_Services_Production')]",
@@ -178434,46 +179598,6 @@
 				"typeProperties": {}
 			},
 			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Salesforce_CRM_Order_Fields')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "STG to eCom table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[ecom_order_reconciliation].[SalesforceCRM_Order_Fields]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"folder": {
-					"name": "eComOrderReconciliation/Salesforce_CRM"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
-			]
 		}
 	]
 }
