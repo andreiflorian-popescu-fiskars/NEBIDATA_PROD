@@ -64849,6 +64849,472 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
+								"activity": "Inventory Feed CompareToPrev",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Customer_Data_Share_to_Files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Inventory Feed Calculations",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Inventory Feed ReplaceCompareDataInCompareTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Inventory_feed_calculations",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Get Trade Files Metadata",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Inventory_Feed_Trade_Files",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Get Ecom Files Metadata",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Inventory_Feed_Ecom_Files",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": true
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "If iPaas Input Files Exists",
+						"description": "Fail pipeline run if iPaas input files are missing from Ipaas/Inputs folders",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Get Trade Files Metadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Get Ecom Files Metadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@and(greater(length(activity('Get Ecom Files Metadata').output.childitems), 0 ), greater(length(activity('Get Trade Files Metadata').output.childitems), 0 ))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail_Pipeline_For_iPaas_Input_Files_Missing",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select fail_pipeline_run_on_first_step",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "Inventory_Feed_Error_Control",
+											"type": "DatasetReference",
+											"parameters": {}
+										},
+										"firstRowOnly": false
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Inventory Feed Quantity Errors check",
+						"description": "Checks that if customer % (KNA1-KATR10) <> 0 but customers all products availability is zero.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Inventory Feed Calculations",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[Inventory_Feed_Quantity_Errors]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Lookup_Inventory_Feed_Quantity_Errors",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Inventory Feed Quantity Errors check",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select count(*) as ErrorCount from [customer_datashare].[InventoryFeedQuantityErrors]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "Lookup_Inventory_Feed_Quantity_Errors",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "If Inventory Quantity Errors Exists",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Inventory_Feed_Quantity_Errors",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Lookup_Inventory_Feed_Quantity_Errors').output.value[0].ErrorCount, 0)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail_Pipeline_For_Incorrect_Order_Quantity",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select fail_pipeline_run_before_file_creation",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "Inventory_Feed_Error_Control",
+											"type": "DatasetReference",
+											"parameters": {}
+										},
+										"firstRowOnly": false
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "CDS data to json files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "CDS data to files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Customer_Data_Share_to_Json_Files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Backup Availability files and delete old files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Inventory Feed Replace Previous From Compare Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Backup and delete availability files",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Inventory Feed Replace Previous From Compare Table",
+						"description": "Replace previous run data from Compare table with current data.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CDS data to json files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[InventoryFeed_ReplacePreviousFromCompareTable]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Inventory Feed CompareToPrev",
+						"description": "CompareToPreviousAndInsertMissingProducts",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "If Inventory Quantity Errors Exists",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[InventoryFeed_CompareToPreviousAndInsertMissingProducts]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Inventory Feed ReplaceCompareDataInCompareTable",
+						"description": "ReplaceCompareDataInCompareTable",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "IBM_iPaaS_In",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[InventoryFeed_ReplaceCompareDataInCompareTable]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDWLowPriority",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:00Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/CustomerDataShare_iPaaS')]",
+				"[concat(variables('factoryId'), '/pipelines/IBM_iPaaS_in')]",
+				"[concat(variables('factoryId'), '/pipelines/Customer_Data_Share_to_Files')]",
+				"[concat(variables('factoryId'), '/pipelines/Inventory_feed_calculations')]",
+				"[concat(variables('factoryId'), '/datasets/Inventory_Feed_Trade_Files')]",
+				"[concat(variables('factoryId'), '/datasets/Inventory_Feed_Ecom_Files')]",
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]",
+				"[concat(variables('factoryId'), '/datasets/Lookup_Inventory_Feed_Quantity_Errors')]",
+				"[concat(variables('factoryId'), '/pipelines/Customer_Data_Share_to_Json_Files')]",
+				"[concat(variables('factoryId'), '/pipelines/Backup and delete availability files')]",
+				"[concat(variables('factoryId'), '/datasets/Inventory_Feed_Error_Control')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Master Inventory Feed - old')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "IPaaS Products",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "If iPaas Input Files Exists",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "CustomerDataShare_iPaaS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "IBM_iPaaS_In",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "IPaaS Products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "IBM_iPaaS_in",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "CDS data to files",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
 								"activity": "If Inventory Quantity Errors Exists",
 								"dependencyConditions": [
 									"Succeeded"
@@ -179919,7 +180385,7 @@
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "Master Inventory Feed",
+							"referenceName": "Master Inventory Feed - old",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -179949,7 +180415,7 @@
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/Master Inventory Feed')]"
+				"[concat(variables('factoryId'), '/pipelines/Master Inventory Feed - old')]"
 			]
 		},
 		{
