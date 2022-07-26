@@ -1335,6 +1335,10 @@
 			"type": "string",
 			"defaultValue": "ftpadmin"
 		},
+		"Databricks_NE_BIDATA_Dev_properties_typeProperties_existingClusterId": {
+			"type": "string",
+			"defaultValue": "1015-084132-trap838"
+		},
 		"FTP_IR_FISTP02_FISKARS_COM_properties_typeProperties_host": {
 			"type": "string",
 			"defaultValue": "fisftp03.fiskars.com"
@@ -60919,7 +60923,7 @@
 				"parameters": {
 					"folderpath": {
 						"type": "String",
-						"defaultValue": "consumerinsight/Brand_Tracking/fiskars_all_202210-202213_new_model"
+						"defaultValue": "consumerinsight/Brand_Tracking/fiskars_all_202201-202217_new_model"
 					}
 				},
 				"folder": {
@@ -68212,6 +68216,27 @@
 							"referenceName": "REPORTINGPROD",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "ecomOrderReconciliationToParquet",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Partition Switch",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "ecomOrderReconciliationToParquet",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -68226,7 +68251,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/Ecom_OrderReconciliationReport_DW')]",
 				"[concat(variables('factoryId'), '/datasets/Ecom_OrderReconciliationReport_DB')]",
-				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]",
+				"[concat(variables('factoryId'), '/pipelines/ecomOrderReconciliationToParquet')]"
 			]
 		},
 		{
@@ -159414,6 +159440,79 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/ecomOrderReconciliationToParquet')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy from DW to Parquet",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Ecom_vOrderReconciliationReoprt_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_eComReconciliationBackup_PQT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation/OrderCombination"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/Ecom_vOrderReconciliationReoprt_DW')]",
+				"[concat(variables('factoryId'), '/datasets/DST_eComReconciliationBackup_PQT')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/iPaaS_test')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -207750,6 +207849,34 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_eComReconciliationBackup_PQT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_DataLakeStorage",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureDataLakeStoreLocation",
+						"fileName": {
+							"value": "@concat('OrderReconciliationReport_',substring(utcNow(),0,10),'.pqt')",
+							"type": "Expression"
+						},
+						"folderPath": "ecomreconcillationbackup"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DW_GMD_DimStorageLocation_DB')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -209931,6 +210058,238 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Ecom_vOrderReconciliationReoprt_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Ecom_System",
+						"type": "varchar"
+					},
+					{
+						"name": "Ecom_Webstore",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Order_No",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Order_Creation_Date",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Order_Modified_Date",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Order_Type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Export_Status",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Order_Status",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Payment_Status",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ecom_Total_Order_Value",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Order_Value_Captured",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Order_Value_Refunded",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Order_Value_Cancelled",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "Ecom_Currency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ERP_System",
+						"type": "varchar"
+					},
+					{
+						"name": "ERP_Purchase_Order_No",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ERP_Sales_Order_No",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ERP_Open_Order_QTY",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "ERP_Shipped_QTY",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 3
+					},
+					{
+						"name": "ERP_Open_Order_Value",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 6
+					},
+					{
+						"name": "ERP_Shipped_Value",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 6
+					},
+					{
+						"name": "ERP_Cancelled_Value",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 6
+					},
+					{
+						"name": "ERP_Sales_Order_Totally_Open",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ERP_Sales_Order_Partially_Shipped",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ERP_Sales_Order_Totally_Shipped",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ERP_Sales_Order_Partially_Cancelled",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ERP_Sales_Order_Totally_Cancelled",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ERP_Sales_Order_Totally_Processed",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Adyen_Merchant_Reference",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Adyen_Record_Type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Adyen_Authorized",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Captured",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Cancelled",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Capture_Failed",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Refunded",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Chargeback",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "Adyen_Expired",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRM_Order_Number",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRM_Order_Status",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRM_Order_Value",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 2
+					},
+					{
+						"name": "CRM_Order_Confirmation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRM_Shipping_Confirmation",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "ecom_order_reconciliation",
+					"table": "vOrderReconciliationReport"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -284610,7 +284969,7 @@
 						"type": "SecureString",
 						"value": "[parameters('Databricks_NE_BIDATA_Dev_accessToken')]"
 					},
-					"existingClusterId": "1015-084132-trap838"
+					"existingClusterId": "[parameters('Databricks_NE_BIDATA_Dev_properties_typeProperties_existingClusterId')]"
 				}
 			},
 			"dependsOn": []
