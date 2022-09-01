@@ -77185,9 +77185,17 @@
 						}
 					},
 					{
-						"name": "Get filename from UPC_File_IN",
+						"name": "Get new filenames",
+						"description": "compare ftp files to already processed files",
 						"type": "Lookup",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "FTP Image names from DB to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -77199,7 +77207,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlDWSource",
-								"sqlReaderQuery": "select name from [stg_ECC].[UPC_File_IN]",
+								"sqlReaderQuery": "select distinct ImageFilename as name from [customer_datashare].[Product_Catalog_FTP_Images]\nwhere ImageFilename not in(select name from [stg_ECC].[UPC_File_IN])",
 								"queryTimeout": "02:00:00",
 								"partitionOption": "None"
 							},
@@ -77317,40 +77325,11 @@
 						]
 					},
 					{
-						"name": "Filter out existing filenames",
-						"type": "Filter",
-						"dependsOn": [
-							{
-								"activity": "FTP Image names from DB to DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Get filename from UPC_File_IN",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('Get file name from PRICAT FTP').output.childitems",
-								"type": "Expression"
-							},
-							"condition": {
-								"value": "@not(contains(string(activity('Get filename from UPC_File_IN').output.value),item().name))",
-								"type": "Expression"
-							}
-						}
-					},
-					{
 						"name": "ForEachNewFilename",
 						"type": "ForEach",
 						"dependsOn": [
 							{
-								"activity": "Filter out existing filenames",
+								"activity": "Get new filenames",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -77359,10 +77338,10 @@
 						"userProperties": [],
 						"typeProperties": {
 							"items": {
-								"value": "@activity('Filter out existing filenames').output.value",
+								"value": "@activity('Get new filenames').output.value",
 								"type": "Expression"
 							},
-							"batchCount": 1,
+							"batchCount": 5,
 							"activities": [
 								{
 									"name": "Get itemName And size",
