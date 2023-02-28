@@ -13,6 +13,2200 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/A950_DL_to_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "A950_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "SAP-ECC/A939.txt"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_ECC].[A939]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "Truncate table [stg_ECC].[A950]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"MANDT": "MANDT",
+									"KAPPL": "KAPPL",
+									"KSCHL": "KSCHL",
+									"VKORG": "VKORG",
+									"VTWEG": "VTWEG",
+									"MATNR": "MATNR",
+									"KFRST": "KFRST",
+									"DATBI": "DATBI",
+									"DATAB": "DATAB",
+									"KBSTAT": "KBSTAT",
+									"KNUMH": "KNUMH"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "A950_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "A950_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "A950_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "A950_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_A950]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "SAP ECC/MD_Pricing"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-11-08T13:19:15Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ADRC_SAP_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ADRC_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ADRC_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_ADRC]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "ADRC_DL_to_stg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AvroSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_ecc].[adrc]"
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": true,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "CLIENT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CLIENT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRNUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRNUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DATE_FROM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DATE_FROM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NATION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NATION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DATE_TO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DATE_TO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TITLE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TITLE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME4",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME_TEXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME_TEXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME_CO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME_CO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITYP_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITYP_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOME_CITY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOME_CITY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITYH_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITYH_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CHCKSTATUS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CHCKSTATUS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "REGIOGROUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "REGIOGROUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE1_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE1_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE2_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE2_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE3_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE3_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DONT_USE_P",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DONT_USE_P",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_NUM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_NUM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_LOC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_LOC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY_CODE2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY_CODE2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_REG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_REG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_CTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_CTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSTALAREA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POSTALAREA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TRANSPZONE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TRANSPZONE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREET",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREET",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DONT_USE_S",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DONT_USE_S",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREETCODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREETCODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREETABBR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREETABBR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LOCATION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LOCATION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUILDING",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUILDING",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLOOR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLOOR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ROOMNUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ROOMNUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "COUNTRY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "COUNTRY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LANGU",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LANGU",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "REGION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "REGION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDR_GROUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDR_GROUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGGROUPS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGGROUPS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PERS_ADDR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PERS_ADDR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT_PHN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT_PHN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DEFLT_COMM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DEFLT_COMM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TEL_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TEL_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TEL_EXTENS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TEL_EXTENS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FAX_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FAX_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FAX_EXTENS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FAX_EXTENS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM4",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM5",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM5",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM6",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM6",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM7",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM7",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM8",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM8",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM9",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM9",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM10",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM10",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM11",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM11",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM12",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM12",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM13",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM13",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRORIGIN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRORIGIN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_NAME1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_NAME1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_CITY1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_CITY1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_STREET",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_STREET",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EXTENSION1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EXTENSION1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EXTENSION2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EXTENSION2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIME_ZONE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIME_ZONE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TAXJURCODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TAXJURCODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRESS_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRESS_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LANGU_CREA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LANGU_CREA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_LOBBY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_LOBBY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DELI_SERV_TYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DELI_SERV_TYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DELI_SERV_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DELI_SERV_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ATI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ATI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RTI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RTI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DPV_IND",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DPV_IND",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DPV_FOOTNO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DPV_FOOTNOV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_LONG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_LONG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_LATI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_LATIV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_MATC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_MATC",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ADRC_DL_AVRO",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ADRC_stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Partition_Switch_ADRC",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ADRC_DW_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_ADRC]"
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGPROD",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "ADRC_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "ADRC_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [Partition_Switch].[ADRC_LOAD]",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "CLIENT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CLIENT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRNUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRNUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DATE_FROM",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "DATE_FROM",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "NATION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NATION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DATE_TO",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "DATE_TO",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "TITLE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TITLE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME4",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME_TEXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME_TEXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NAME_CO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NAME_CO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITYP_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITYP_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOME_CITY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOME_CITY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITYH_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITYH_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CHCKSTATUS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CHCKSTATUS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "REGIOGROUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "REGIOGROUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POST_CODE3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POST_CODE3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE1_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE1_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE2_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE2_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCODE3_EXT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCODE3_EXT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DONT_USE_P",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DONT_USE_P",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_NUM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_NUM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_LOC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_LOC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CITY_CODE2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CITY_CODE2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_REG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_REG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_CTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_CTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "POSTALAREA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "POSTALAREA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TRANSPZONE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TRANSPZONE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREET",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREET",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DONT_USE_S",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DONT_USE_S",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREETCODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREETCODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STREETABBR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STREETABBR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HOUSE_NUM3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HOUSE_NUM3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "STR_SUPPL3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "STR_SUPPL3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LOCATION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LOCATION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUILDING",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BUILDING",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLOOR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLOOR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ROOMNUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ROOMNUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "COUNTRY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "COUNTRY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LANGU",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LANGU",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "REGION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "REGION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDR_GROUP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDR_GROUP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGGROUPS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGGROUPS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PERS_ADDR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PERS_ADDR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SORT_PHN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SORT_PHN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DEFLT_COMM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DEFLT_COMM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TEL_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TEL_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TEL_EXTENS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TEL_EXTENS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FAX_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FAX_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FAX_EXTENS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FAX_EXTENS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM4",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM5",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM5",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM6",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM6",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM7",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM7",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM8",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM8",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM9",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM9",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM10",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM10",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM11",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM11",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM12",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM12",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FLAGCOMM13",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FLAGCOMM13",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRORIGIN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRORIGIN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_NAME1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_NAME1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_CITY1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_CITY1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MC_STREET",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MC_STREET",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EXTENSION1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EXTENSION1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EXTENSION2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EXTENSION2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIME_ZONE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIME_ZONE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TAXJURCODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TAXJURCODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ADDRESS_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ADDRESS_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LANGU_CREA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LANGU_CREA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PO_BOX_LOBBY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PO_BOX_LOBBY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DELI_SERV_TYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DELI_SERV_TYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DELI_SERV_NUMBER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DELI_SERV_NUMBER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ATI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ATI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RTI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RTI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DPV_IND",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DPV_IND",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DPV_FOOTNOV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DPV_FOOTNOV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_LONG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_LONG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_LATIV",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_LATIV",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "TIGER_MATC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "TIGER_MATC",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ADRC_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ADRC_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "SAP ECC/MD_Masterdata_General"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-04T13:46:06Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/AUSP_DL_to_DW')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -6432,6 +8626,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -6478,6 +8678,12 @@
 							},
 							{
 								"activity": "Copy ZINV_AVA_RESERV file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -6716,6 +8922,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -6759,6 +8971,12 @@
 							},
 							{
 								"activity": "Copy ZINV_AVA_RESERV file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -6808,6 +9026,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -6854,6 +9078,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -6879,6 +9109,120 @@
 									"type": "Expression"
 								},
 								"wildcardFileName": "*.txt",
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Copy ZINV_AVA_RESER_T file to backup folder",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DL_SAP_ECC_ZINV_AVA_RESER_T",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DL_SAP_ECC_Availaibility_Backup",
+								"type": "DatasetReference",
+								"parameters": {
+									"filename": "ZINV_AVA_RESER_T"
+								}
+							}
+						]
+					},
+					{
+						"name": "Delete_old_RESER_T_files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Copy ZINV_AVA_RESERV file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_TRADE file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_WEB file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Copy ZINV_AVA_RESER_T file to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "Deleting_Old_SAP_ECC_files",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureDataLakeStoreReadSettings",
+								"recursive": false,
+								"wildcardFileName": "ZINV_AVA_RESER_T.txt",
 								"enablePartitionDiscovery": false
 							}
 						}
@@ -10711,980 +13055,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2019-11-08T14:35:53Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/CHINA_sales_history_from_DL_to_STG')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Sales_History_copy_to_stg",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": false,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_china].[sales_history_import];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "temppolybasecontainer"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "DateKey",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Date",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "IC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CustomerCode"
-										},
-										"sink": {
-											"name": "Customer Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Product_Code"
-										},
-										"sink": {
-											"name": "Product code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SoldQuantity"
-										},
-										"sink": {
-											"name": "Sold quantity",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Total_Sales_Amount"
-										},
-										"sink": {
-											"name": "Total Sales Amount",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Sales_Value_in_Entity_Currency"
-										},
-										"sink": {
-											"name": "Sales value in entity currency",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IGP",
-											"type": "String"
-										},
-										"sink": {
-											"name": "IGP",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "StandardCost"
-										},
-										"sink": {
-											"name": "Standard cost",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CurrencyId"
-										},
-										"sink": {
-											"name": "currency id",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "China_Sales_History_DL_out",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "China_Sales_History_DW",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_sales_history",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_sales_history",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Sales_History_copy_to_stg",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_china].[usp_sales_history]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"folder": {
-					"name": "China/Sales_History"
-				},
-				"annotations": [],
-				"lastPublishTime": "2020-04-03T12:49:40Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Consumer360_RFM_DL2DB')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy_sca",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "consumerinsight/prod-gold/Consumer360_RFM/part-00000-tid-8197132564033683167-2b852995-a0e2-448d-8d1b-67ae752d6baf-5073-1-c000.snappy.parquet"
-							},
-							{
-								"name": "Destination",
-								"value": "consumer.Consumer360_RFM"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "ParquetSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								}
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"preCopyScript": "truncate table consumer.Consumer360_RFM;"
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "analytic_id",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "analytic_id",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "recency",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_30",
-											"type": "Int32",
-											"physicalType": "INT32"
-										},
-										"sink": {
-											"name": "recency_30",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster_30",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster_30",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_30",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_30",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster_30",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster_30",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_30",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue_30",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster_30",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster_30",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score_30",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score_30",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment_30",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment_30",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_60",
-											"type": "Int32",
-											"physicalType": "INT32"
-										},
-										"sink": {
-											"name": "recency_60",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster_60",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster_60",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_60",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_60",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster_60",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster_60",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_60",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue_60",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster_60",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster_60",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score_60",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score_60",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment_60",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment_60",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_90",
-											"type": "Int32",
-											"physicalType": "INT32"
-										},
-										"sink": {
-											"name": "recency_90",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster_90",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster_90",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_90",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_90",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster_90",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster_90",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_90",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue_90",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster_90",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster_90",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score_90",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score_90",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment_90",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment_90",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_120",
-											"type": "Int32",
-											"physicalType": "INT32"
-										},
-										"sink": {
-											"name": "recency_120",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster_120",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster_120",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_120",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_120",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster_120",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster_120",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_120",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue_120",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster_120",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster_120",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score_120",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score_120",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment_120",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment_120",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_150",
-											"type": "Int32",
-											"physicalType": "INT32"
-										},
-										"sink": {
-											"name": "recency_150",
-											"type": "Int32",
-											"physicalType": "int"
-										}
-									},
-									{
-										"source": {
-											"name": "recency_cluster_150",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "recency_cluster_150",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_150",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_150",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency_cluster_150",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "frequency_cluster_150",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_150",
-											"type": "Double",
-											"physicalType": "DOUBLE"
-										},
-										"sink": {
-											"name": "revenue_150",
-											"type": "Double",
-											"physicalType": "float"
-										}
-									},
-									{
-										"source": {
-											"name": "revenue_cluster_150",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "revenue_cluster_150",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "overall_score_150",
-											"type": "Int64",
-											"physicalType": "INT64"
-										},
-										"sink": {
-											"name": "overall_score_150",
-											"type": "Int64",
-											"physicalType": "bigint"
-										}
-									},
-									{
-										"source": {
-											"name": "segment_150",
-											"type": "String",
-											"physicalType": "UTF8"
-										},
-										"sink": {
-											"name": "segment_150",
-											"type": "String",
-											"physicalType": "nvarchar"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_Consumer360_RFM_DL2DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_Consumer360_RFM_DL2DB",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"annotations": []
 			},
 			"dependsOn": []
 		}
