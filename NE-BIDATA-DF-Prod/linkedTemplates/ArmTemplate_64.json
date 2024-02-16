@@ -13,6 +13,411 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/BPIP_M02_Demand_Forecast_MASTER')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Daily master pipeline. Starts at 18:00 Finnish local time.",
+				"activities": [
+					{
+						"name": "SalesOrg from SAPBW to DL",
+						"description": "Copies sales org data from SAP BW to data lake.",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Destination",
+								"value": "sapbwextract/BPIP_M02/master/sales_org.csv"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "RelationalSource",
+								"query": "SELECT\nNON EMPTY\n\t{ [0SALESORG].[LEVEL01].MEMBERS } \nDIMENSION PROPERTIES \n[0SALESORG].[20SALESORG],\n[0SALESORG].[10SALESORG]\nON ROWS\nFROM $BPIP_M02\n"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_sapbw_sales_org_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_sales_org_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "SalesOrg from DL to STG",
+						"description": "Copies data from datalake to sqldw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SalesOrg from SAPBW to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "sapbwextract/BPIP_M02/master/sales_org.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "[[stg_sapbw].[BPIP_M02_sales_org]"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE [stg_sapbw].[BPIP_M02_sales_org]"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"Prop_0": "0SALESORG.LEVEL01.20SALESORG",
+									"Prop_1": "0SALESORG.LEVEL01.10SALESORG"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_sales_org_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_sqldw_sales_org_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "SalesOrg from STG to DW",
+						"description": "Runs stored procedure ([stg_sapbw].[BPIP_M02_sales_org_merge]). This merges the data to final sales org table.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SalesOrg from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sapbw].[BPIP_M02_sales_org_merge]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "sqldw_get_lookup_table",
+						"description": "Date = the month you want to return, pass date as 'yyyy-mm-dd', will be transformed to yyyymm.\nSnapshotMonth = defines the forecast period when the forecast was done. Default = '#', meaning the current period. Otherwise in format 'yyyymm' for past periods.\nMonths = defines how many months rolling forecast you want to return. Default = 12.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "SalesOrg from STG to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[[stg_sapbw].[BPIP_M02_lookup]",
+								"storedProcedureParameters": {
+									"date": {
+										"type": "String",
+										"value": {
+											"value": "@utcnow()",
+											"type": "Expression"
+										}
+									},
+									"months": {
+										"type": "Int32",
+										"value": "12"
+									},
+									"snapshotmonth": {
+										"type": "String",
+										"value": "#"
+									}
+								},
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "BPIP_M02_sqldw_lookup_tbl_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach SalesOrg",
+						"description": "Uses lookup table values to loop the query in small batches.",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "sqldw_get_lookup_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('sqldw_get_lookup_table').output.value",
+								"type": "Expression"
+							},
+							"batchCount": 20,
+							"activities": [
+								{
+									"name": "copy_forecasts_from_sapbb_to_datalake",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RelationalSource",
+											"query": {
+												"value": "WITH \n\tSET sales_orgs AS \n\t{ [0SALESORG].[@{item().SalesOrganization}] }\n\tSET period AS \n    { [0CALMONTH].[@{item().YearMonth}] }\n    SET zsnapmon AS\n    { [ZSNAPMON].[@{item().SnapshotMonth}] }\nSELECT\n\t{\n    [Measures].[ZSALFC],\n\t[Measures].[ZTSTATFCV]\n    } ON COLUMNS,\n\t\n    NON EMPTY { \n\tzsnapmon.MEMBERS *\t\n\tperiod.MEMBERS *\n\tsales_orgs.MEMBERS *\n\t[0DISTR_CHAN].[LEVEL01].MEMBERS *\n\t[ZPLANCUST].[LEVEL01].MEMBERS *\n\t[0MATERIAL].[LEVEL01].MEMBERS *\n\t[0CURRENCY].[LEVEL01].MEMBERS\n    } \n\nDIMENSION PROPERTIES \n    [ZSNAPMON].[2ZSNAPMON],\n    [0SALESORG].[20SALESORG],\n    [0DISTR_CHAN].[20DISTR_CHAN],\n    [ZPLANCUST].[2ZPLANCUST],\n    [0MATERIAL].[20MATERIAL],\n    [0CURRENCY].[20CURRENCY]\n \tON ROWS\n\nFROM $BPIP_M02\nWHERE ( \n        [0FISCVARNT].[Z1],\n        [0APO_PLVERS].[000])",
+												"type": "Expression"
+											}
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false,
+										"dataIntegrationUnits": 0
+									},
+									"inputs": [
+										{
+											"referenceName": "BPIP_M02_sapbw_forecast_source",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "BPIP_M02_datalake_forecast_target",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Forecast files from DL to STG",
+						"description": "Copy monthly forecast files to sql dw",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "ForEach SalesOrg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"preCopyScript": "TRUNCATE TABLE [stg_sapbw].[BPIP_M02_demand_forecast]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								},
+								"path": "temppolybasecontainer"
+							},
+							"dataIntegrationUnits": 0,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"Prop_0": "ZSNAPMON.LEVEL01.2ZSNAPMON",
+									"Prop_1": "0CALMONTH.LEVEL01.MEMBER_CAPTION",
+									"Prop_2": "0SALESORG.LEVEL01.20SALESORG",
+									"Prop_3": "0DISTR_CHAN.LEVEL01.20DISTR_CHAN",
+									"Prop_4": "ZPLANCUST.LEVEL01.2ZPLANCUST",
+									"Prop_5": "0MATERIAL.LEVEL01.20MATERIAL",
+									"Prop_6": "0CURRENCY.LEVEL01.20CURRENCY",
+									"Prop_7": "Measures.ZSALFC",
+									"Prop_8": "Measures.ZTSTATFCV"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "BPIP_M02_datalake_forecast_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "BPIP_M02_sqldw_forecast_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "sqldw_forecast_merge",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Forecast files from DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sapbw].[BPIP_M02_demand_forecast_merge]",
+							"storedProcedureParameters": {
+								"SnapshotMonth": {
+									"value": {
+										"value": "@{activity('sqldw_get_lookup_table').output.value[0].LoadDate}",
+										"type": "Expression"
+									},
+									"type": "Int"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy fact to REPORTINGPROD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "sqldw_forecast_merge",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "BPIP_M02_Demand_Forecast_to_REPORTINGPROD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP BW - Demand Forecast"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-12-11T09:01:39Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/BPM_FactSOPDemandFrc')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -258,6 +663,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -2123,6 +2531,9 @@
 						"name": "STG_SAP_ECC_T001",
 						"type": "ExecutePipeline",
 						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -2144,6 +2555,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -2165,6 +2579,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -2186,6 +2603,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -2272,6 +2692,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -3001,6 +3424,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -4981,6 +5407,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -5426,6 +5855,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -5447,6 +5879,9 @@
 								]
 							}
 						],
+						"policy": {
+							"secureInput": false
+						},
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -5466,186 +5901,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2020-02-24T15:13:44Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/HK_stg_ftp')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_Start_Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": "",
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "HK_ftp_all_to_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "HK_ftp_all_to_DL",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "usp_Start_Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "FtpReadSettings",
-									"recursive": false,
-									"wildcardFileName": "*.csv",
-									"useBinaryTransfer": true
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".csv"
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "temppolybasecontainer"
-							},
-							"enableSkipIncompatibleRow": true
-						},
-						"inputs": [
-							{
-								"referenceName": "HK_ftp_to_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "HK_to_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "HK"
-				},
-				"annotations": [],
-				"lastPublishTime": "2020-09-07T04:36:40Z"
 			},
 			"dependsOn": []
 		}
