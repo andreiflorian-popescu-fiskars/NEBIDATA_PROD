@@ -1,0 +1,2942 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "NE-BIDATA-DF-Dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/TR_Billing_Master Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "2LIS_13_VDITM_SAP_to_DB_Delta",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_13_VDITM_SAP_to_DB_Delta",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:01Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TR_Sales_2_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "VBPA_WE_SAP_to_DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "VBAK_BSTNK_DL_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "VBPA_WE_SAP_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "VBPA_ZS_SAP_to_DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "VBPA_WE_SAP_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "VBPA_ZS_SAP_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "VBAK_BSTNK_DL_stg",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "VBAK_BSTNK_DL_to_stg",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:00Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TVAG_DL_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "TVAG_DL_to_stg",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TVAG_DL_to_stg",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TVAG_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "TVAG_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_tvag]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "TVAG_DW_to_DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TVAG_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TVAG_DW_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TVAG_SAP_to_DL",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/TVAG.dtsx",
+								"type": "SSISDB"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:00Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TVAG_SAP_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "TVAG_SAP_to_DL",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "Development/SAP ECC Aecorsoft/TVAG.dtsx",
+								"type": "SSISDB"
+							},
+							"environmentPath": null,
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					},
+					{
+						"name": "TVAG_DL_to_stg",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TVAG_DL_to_stg",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TVAG_stg_to_DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "TVAG_DL_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_tvag]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "TVAG_DW_to_DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TVAG_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TVAG_DW_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP ECC/TR_Sales_2"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:00Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Test_FBP_OpenHub_20190510')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_xy4",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "FAIP_C21A"
+							},
+							{
+								"name": "Destination",
+								"value": "/"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "SapOpenHubSource"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SourceDataset_xy4",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DestinationDataset_xy4",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-05-10T07:45:47Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Test_SAPBW_OpenHub_FAIPC21A')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "created for 201710 testing",
+				"activities": [
+					{
+						"name": "Copy_s3n",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "FAIP_C21A"
+							},
+							{
+								"name": "Destination",
+								"value": "SAPBW-OpenHub/FAIP_C21A_201710"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "SapOpenHubSource"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SourceDataset_s3n",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DestinationDataset_s3n",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-04-11T07:26:13Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/eCom_Reconciliation_Report_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Adyen_Payments_Accounting_DL_to_DW_Delta",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Adyen_Payments_Accounting_DL_to_DW_Delta",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Adyen_eCom_Orders",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Adyen_Payments_Accounting_DL_to_DW_Delta",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Adyen_eCom_Orders",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "SAP_ECC_eCom_Orders",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SAP_ECC_eCom_Orders",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "JDE_eCom_Orders",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "JDE_Sales_F4211_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "JDE_eCom_Orders",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "SAP_CX_Blob_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SAP_CX_Blob_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "JDE_Sales_F4211_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "JDE_Sales_F4211_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "SAP_CX_Order_Fields",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "SAP_CX_Blob_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "SAP_CX_Order_Fields",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Create_OrderReconciliationReport",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "SAP_CX_Order_Fields",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Adyen_eCom_Orders",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "JDE_eCom_Orders",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "SAP_ECC_eCom_Orders",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Salesforce_CRM_Order_Fields",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Create_OrderReconciliationReport",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Salesforce_CRM_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Salesforce_CRM_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Salesforce_CRM_Order_Fields",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Salesforce_CRM_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Salesforce_CRM_Order_Fields",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MD_Customer_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "KNA1_DL_To_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "KNA1_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "KNMT_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "KNVP_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "KNMT_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "KNVP_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "KNVV_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "KNVP_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "KNVV_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "KNA1_DL_To_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "KNVV_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "KNVH_DL_toDL",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "KNMT_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "KNVH_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:01Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MD_Material_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MAKT_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MARA_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MAKT_DL_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MARA_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MARA_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MVKE_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MARM_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MVKE_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MARM_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MAKT_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MARM_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MARC_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MVKE_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MARC_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "ZAMT01_DL_to_DW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MARC_DL_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "ZAMT01_DL_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:01Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Pricat Main')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PRICAT_iPaaS_call",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PRICAT price calculation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PRICAT_iPaaS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Assortment PLC Dates from stg to DW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PRICAT_iPaaS_call",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[stg_DW_PRICAT_Assortment_Dates_Jason_iPaaS_in]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Calculate Pricat table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Pricat FTP Image Metadata to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[PRICAT_Calculated_FULL]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PRICAT price calculation",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SAP_Classification",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ECC].[Temp_PRICAT_Price]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SAP_Classification",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy Control Table from DB to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[SAP_ECC].[SAP_Classification_Calc]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Calculate PriCat Delta table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Creating Full Files_copy1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[customer_datashare].[Product_Catalog_Cal_Delta]"
+						},
+						"linkedServiceName": {
+							"referenceName": "AzureSqlDW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy Control Table from DB to DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [customer_datashare].[Product_Catalog_Control]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "nebidatadevBlob",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Customer",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesOrganization",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SalesOrganization",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DistributionChannel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DistributionChannel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Language",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Language",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "International Article Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "International Article Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Category of International Article Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Category of International Article Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RRP Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RRP Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Pricing unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Pricing unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Base Unit of Measure",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Base Unit of Measure",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product hierarchy",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product hierarchy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Cross-Plant Material Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Cross-Plant Material Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Size/dimensions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Size/dimensions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross Weight",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Gross Weight",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Net Weight",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Net Weight",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Weight Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Weight Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Volume",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Volume",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Volume unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Volume unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Stratergic Business Unit",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Stratergic Business Unit",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery Plant",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery Plant",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Country of origin",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Country of origin",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Comm./imp. code no.",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Comm./imp. code no.",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Collection Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Collection Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Actual Color",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Actual Color",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Size Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Size Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Size Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Size Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Color Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Color Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "NRF Color Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "NRF Color Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Ramp-up date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Ramp-up date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery start date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery start date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Ramp-down date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Ramp-down date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delist date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delist date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Minimum order quantity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Minimum order quantity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image filename",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image filename",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image filetype",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image filetype",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image File Size",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image File Size",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image facing",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image facing",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Image angle",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Image angle",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Deleted",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Deleted",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Valid",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Valid",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Full File name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Full File name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delta File Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delta File Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "E-Mail",
+											"type": "String"
+										},
+										"sink": {
+											"name": "E-Mail",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "File Fetch Date",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "File Fetch Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Fetch ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Fetch ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Delivery Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Delivery Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "File Fetch name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "File Fetch name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "PRICAT_Control_Table_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "PRICAT_Control_Table_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Pricat FTP Image Metadata to DW",
+						"description": "Bring FTP image metadata. Currently used only for US customer.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Assortment PLC Dates from stg to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Pricat_FTP_Image_Metadata_to_DW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Creating Full Files_copy1",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Calculate Pricat table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Pricat_to_Files_Gen2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Pricat_to_Files_Delta_GEN2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Calculate PriCat Delta table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Pricat_to_Files_Delta_Gen2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "PRICAT"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-02-12T17:54:40Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TR_Delivery_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "2LIS_12_VCITM_DL_to_DB_DELTA",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_12_VCITM_DL_to_DB_DELTA",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:01Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TR_Delta_RELOAD')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_11_VASCL_SAP_to_DB_DELTA_RELOAD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VASCL_SAP_to_DB_DELTA_RELOAD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_13_VDITM_SAP_to_DB_Delta_RELOAD",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_13_VDITM_SAP_to_DB_Delta_RELOAD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_12_VCITM_SAP_to_DB_DELTA_RELOAD",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_12_VCITM_SAP_to_DB_DELTA_RELOAD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TR_Sales_1_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "2_LIS_11_VAHDR_SAP_to_DB_Delta",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VAHDR_SAP_to_DB_DELTA",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_11_VAITM_SAP_to_DB_DELTA",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "2_LIS_11_VAHDR_SAP_to_DB_Delta",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VAITM_SAP_to_DB_DELTA",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "2LIS_11_VASCL_SAP_to_DB_DELTA",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "2LIS_11_VAITM_SAP_to_DB_DELTA",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "2LIS_11_VASCL_SAP_to_DB_DELTA",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:17:00Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Price_List_Master')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "Customer_Price_List_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2019-09-19T09:00:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								9
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Master_Inventory_Feed_6_Times_Per_Day')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "Master_Inventory_Feed",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2021-10-14T15:18:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								25
+							],
+							"hours": [
+								0,
+								4,
+								8,
+								12,
+								16,
+								20
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAP_ALL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MD_Customer_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Material_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Classification_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Customer_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Material_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Material_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Pricing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Pricing_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Classification_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Classification_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Billing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Billing_Master Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Delivery_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Delivery_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_2_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Masterdata_General",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_2_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_1_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_1_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Masterdata_General",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Customer_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Pricing_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Masterdata_General_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-11-28T07:24:58Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/MD_Customer_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/MD_Material_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Billing_Master Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Delivery_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_2_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_1_Master_Pipeline')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAP_ALL_OLD_WITH_START_SSIS_IR')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MD_Customer_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Material_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Classification_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Customer_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Material_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Material_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Pricing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Pricing_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Classification_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Classification_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Billing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Billing_Master Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Delivery_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Delivery_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_2_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Masterdata_General",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_2_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_1_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_1_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Masterdata_General",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Customer_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Pricing_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Masterdata_General_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start SSIS IR",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://management.azure.com/subscriptions/5c2c3249-06b5-4a04-8a4f-ca61fb3910db/resourceGroups/RG-SE-IN-NE-Test02-BIDATA/providers/Microsoft.DataFactory/factories/NE-BIDATA-DF-Dev/integrationRuntimes/SSIS-IR/start?api-version=2018-06-01",
+							"body": {
+								"message": "Start my IR"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": " https://management.azure.com/"
+							}
+						}
+					},
+					{
+						"name": "Delay60sec",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "Start SSIS IR",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 60
+						}
+					},
+					{
+						"name": "Delay60sec_copy1",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_1_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "TR_Delivery_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "TR_Billing_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 60
+						}
+					},
+					{
+						"name": "Stop SSIS IR",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec_copy1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://management.azure.com/subscriptions/5c2c3249-06b5-4a04-8a4f-ca61fb3910db/resourceGroups/RG-SE-IN-NE-Test02-BIDATA/providers/Microsoft.DataFactory/factories/NE-BIDATA-DF-Dev/integrationRuntimes/SSIS-IR/stop?api-version=2018-06-01",
+							"body": {
+								"message": "Stop my IR"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": " https://management.azure.com/"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-11-28T07:24:58Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/MD_Customer_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/MD_Material_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Billing_Master Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Delivery_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_2_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_1_Master_Pipeline')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAP_Delta_Load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "TR_Billing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Billing_Master Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Delivery_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Delivery_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_2_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_2_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_Master_1",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_1_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-02-25T06:48:23Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/TR_Billing_Master Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Delivery_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_2_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_1_Master_Pipeline')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Pricat_Main_Dev')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "Pricat Main",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2020-02-10T02:10:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								10
+							],
+							"hours": [
+								2
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/Pricat Main')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAP ALL')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "SAP_ALL",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2020-03-09T05:00:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								5
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/SAP_ALL')]"
+			]
+		}
+	]
+}
