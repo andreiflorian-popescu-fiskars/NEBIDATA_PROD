@@ -13,6 +13,343 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_to_Files_GEN2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_iPaaS_Values",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select customer,SalesOrganization,DistributionChannel,customer+SalesOrganization+DistributionChannel+'_'+replace(replace(replace(cast(sysdatetime() as varchar(19)),'-',''),':',''),' ','')+'.txt' as Filename from [SAP_ECC].[iPaaS-In] order by customer,SalesOrganization,DistributionChannel",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "iPaaS_in_kysely",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Create file and update control table",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_iPaaS_Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_iPaaS_Values').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "To_Files",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": {
+												"value": "SELECT [Partner Number of Receiver]\n,[Document #]\n,[Creation Date]\n,[Creation Time]\n,[Line#]\n,[Vendor's Item]\n,[Customer's Material Number]\n,[Discontinued Status]\n,[Material's Description]\n,[Expiration Date]\n,[UPC]\n,[QTY Ordered]\n,[UOM forQTY Ordered]\n,[Future Date]\n,[Future Quantity]\nFROM [SAP_ECC].[Customer_Data_Share_Out]\nWHERE\n[Customer_Data_Share_Out].[Partner Number of Receiver] = '@{Item().customer}'\nand [Customer_Data_Share_Out].[Sales_Organisation] = '@{Item().SalesOrganization}'\nand [Customer_Data_Share_Out].[Distribution_Channel] = '@{Item().DistributionChannel}'\nORDER BY\n[Line#]",
+												"type": "Expression"
+											},
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Partner Number of Receiver",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Partner Number of Receiver",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Document #",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Document #",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Creation Date",
+														"type": "DateTime"
+													},
+													"sink": {
+														"name": "Creation Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "Creation Time",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Creation Time",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Line#",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "Line#",
+														"type": "Int32"
+													}
+												},
+												{
+													"source": {
+														"name": "Vendor's Item",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Vendor's Item",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Customer's Material Number",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Customer's Material Number",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Discontinued Status",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Discontinued Status",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Material's Description",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Material's Description",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Expiration Date"
+													},
+													"sink": {
+														"name": "Expiration Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "UPC",
+														"type": "String"
+													},
+													"sink": {
+														"name": "UPC",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "QTY Ordered",
+														"type": "Int64"
+													},
+													"sink": {
+														"name": "QTY Ordered",
+														"type": "Int64"
+													}
+												},
+												{
+													"source": {
+														"name": "UOM forQTY Ordered",
+														"type": "String"
+													},
+													"sink": {
+														"name": "UOM forQTY Ordered",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Future Date",
+														"type": "DateTime"
+													},
+													"sink": {
+														"name": "Future Date",
+														"type": "DateTime"
+													}
+												},
+												{
+													"source": {
+														"name": "Future Quantity",
+														"type": "Int64"
+													},
+													"sink": {
+														"name": "Future Quantity",
+														"type": "Int64"
+													}
+												}
+											],
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "CDS_DW_Out",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "CDS_Files_GEN2",
+											"type": "DatasetReference",
+											"parameters": {
+												"Filename": {
+													"value": "@item().Filename",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Customer_Data_Share_iPaas-In_Update",
+									"description": "Update Filename into the control table.",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "To_Files",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[SAP_ECC].[Customer_Data_Share_iPaas-In_Update]",
+										"storedProcedureParameters": {
+											"customer": {
+												"value": {
+													"value": "@{Item().customer}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"DistributionChannel": {
+												"value": {
+													"value": "@{Item().DistributionChannel}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@{Item().Filename}",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"SalesOrganization": {
+												"value": {
+													"value": "@{Item().SalesOrganization}",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "BIDATA_PROD_SQL_DW",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "DataShare/InventoryFeed"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-06-20T12:26:58Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Customer_Data_Share_to_Json_Files')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -6908,114 +7245,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2020-09-22T09:25:47Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/IBM_iPaaS_in_2')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Read new files IPaaS_In",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Delete old files",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureDataLakeStoreSource",
-								"recursive": true
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBatchSize": 10000,
-								"preCopyScript": "Truncate table [stg_ECC].[IBM_iPaaS_in]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"columnMappings": {
-									"MATNR": "MATNR",
-									"KUNNR": "KUNNR",
-									"WERKS": "WERKS",
-									"ADATE": "ADATE",
-									"QUANTITY": "QUANTITY",
-									"NEW_IND": "NEW_IND"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "IBM_iPaaS_in",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "IBM_iPaaS_in_stg",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Delete old files",
-						"type": "Delete",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "Old_IBM_iPaaS_files",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"enableLogging": false
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "SAP ECC"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-11-11T12:49:15Z"
 			},
 			"dependsOn": []
 		}

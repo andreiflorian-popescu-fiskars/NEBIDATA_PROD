@@ -13,6 +13,393 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/SC_Fact_Retail_Inventory_and_Sales')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "supply_chain.FactSupplyChainInventory",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy fact table to ReportingProd db",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Sales_and_Customer_TEMP",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_Sales_Preload",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Sales_and_Customer_TEMP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy fact table to ReportingProd db",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [supply_chain].[Fact_Retail_Inventory_and_Sales];",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ProductKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CustomerKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Inventory Value",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Inventory Value",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Inventory Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Inventory Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "GrossSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Sales Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "StandardCosts in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales HFM in EUR",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "NetSales Adjustments HFM in EUR",
+											"type": "Decimal"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "Supplychain_Fact_Retail_Inventory_and_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SC_Fact_Retail_Inventory_and_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_Sales_Preload",
+						"description": "PRELOAD inventory + sales to separate temp tables",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_Sales_Preload]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_storagelocation_TEMP",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Sales_and_Customer_TEMP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_storagelocation_TEMP]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_Fact_Retail_Inventory_and_Sales",
+						"description": "Create new fact inventory and sales using supplychainfact and bpm sales fact",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_Fact_Retail_Inventory_and_storagelocation_TEMP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_Fact_Retail_Inventory_and_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "Supply Chain/Inventory_and_Sales"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-07-01T06:26:09Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/STG_SAPBW_FAIP_C21')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -11229,162 +11616,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2020-08-13T10:47:59Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Taiwan_Sales_Cost_Adjustment')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "One off load to adjust costs prior to the new Taiwanese sales loads (1.3.2020)",
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ExcelSource",
-								"storeSettings": {
-									"type": "AzureDataLakeStoreReadSettings",
-									"recursive": true
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "BIDATA_PROD_BlobStorage",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "SourceSystemID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SourceSystemID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LocalProductCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LocalProductCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceProductCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SourceProductCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LocalCustomerCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LocalCustomerCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Qty",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Qty",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "NetSales_Entity_Curr",
-											"type": "String"
-										},
-										"sink": {
-											"name": "NetSalesEntityCurr",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IfNegReduceCost",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CostAdjustment",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DateKEY",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DateKEY",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "Taiwan_Sales_Cost_Adjustment_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "Taiwan_Sales_Cost_Adjustments_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "Taiwan"
-				},
-				"annotations": []
 			},
 			"dependsOn": []
 		}
