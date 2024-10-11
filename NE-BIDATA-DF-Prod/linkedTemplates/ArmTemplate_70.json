@@ -13,6 +13,2942 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/JDE_STG_hotfix_20210107')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "DataLakeFolderCleaning",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Daily files to backup folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "JDE_CSV_DL_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false
+						}
+					},
+					{
+						"name": "Lookup_GL_Amount_Year",
+						"description": "Get distinct year's and months.\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "DataLakeFolderCleaning",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"sqlReaderQuery": "select distinct [Year] from [CIM].[GL_Amount_VW] \nwhere [Year] = 2020\norder by 1",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "JDE_GL_Amount_VW_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach_GL_Amount_Year",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_GL_Amount_Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_GL_Amount_Year').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "GL_Amount_VW",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 5,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT [ENTITY_ID]\n      ,[ORGANIZATION_ID]\n      ,[YEAR]\n      ,[MONTH]\n      ,[PRODUCT_ID]\n      ,[CUSTOMER_ID_SOLD_TO]\n      ,[HFM_ACCOUNT]\n      ,[HFM_ACCOUNT_DESCRIPTION]\n      ,[JDE_ACCOUNT]\n      ,[JDE_ACCOUNT_DESCRIPTION]\n      ,[AMOUNT]\n      ,[QTY_SHPD]\n  FROM [CIM].[GL_Amount_VW]\nwhere [YEAR] = '@{item().Year}'",
+												"type": "Expression"
+											},
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureDataLakeStoreSink"
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "JDE_GL_Amount_VW_source",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "JDE_GL_Amount_VW_DL_target",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Daily files to backup folder",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreReadSettings",
+									"recursive": true,
+									"wildcardFileName": "*.*"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "JDE_STG_datalake_inbound_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "JDE_STG_datalake_inbound_backup_folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "JDE Import"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-01-20T13:41:14Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDIP_C01_pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get_data_from_SAP_BW_table_MDIP_C01",
+						"description": "Copy data from SAP BW using a SAP MDX query",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "RelationalSource",
+								"query": "SELECT\n               { [Measures].[0TCTCOUNT] } ON COLUMNS,\n               NON EMPTY\n               { [0MATERIAL].[LEVEL01].MEMBERS } \n\nDIMENSION PROPERTIES\n\n[0MATERIAL].[20MATERIAL],\n[0MATERIAL].[10MATERIAL],\n[0MATERIAL].[1ZSUB_BRND],\n[0MATERIAL].[2ZZKDMAT],\n[0MATERIAL].[20EANUPC]\n\nON ROWS \n\nFROM $MDIP_C01\n\n"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"[[0MATERIAL].[LEVEL01].[20MATERIAL]": "[[0MATERIAL].[LEVEL01].[20MATERIAL]",
+									"[[0MATERIAL].[LEVEL01].[10MATERIAL]": "[[0MATERIAL].[LEVEL01].[10MATERIAL]",
+									"[[0MATERIAL].[LEVEL01].[1ZSUB_BRND]": "[[0MATERIAL].[LEVEL01].[1ZSUB_BRND]",
+									"[[0MATERIAL].[LEVEL01].[2ZZKDMAT]": "[[0MATERIAL].[LEVEL01].[2ZZKDMAT]",
+									"[[0MATERIAL].[LEVEL01].[20EANUPC]": "[[0MATERIAL].[LEVEL01].[20EANUPC]",
+									"[[Measures].[0TCTCOUNT]": "[[Measures].[0TCTCOUNT]"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDIP_C01",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDIP_C01_datalake_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy Data1",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Get_data_from_SAP_BW_table_MDIP_C01",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureDataLakeStoreSource",
+								"recursive": true
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"writeBatchSize": 10000,
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"columnMappings": {
+									"[[0MATERIAL].[LEVEL01].[20MATERIAL]": "20MATERIAL",
+									"[[0MATERIAL].[LEVEL01].[10MATERIAL]": "10MATERIAL",
+									"[[0MATERIAL].[LEVEL01].[1ZSUB_BRND]": "1ZSUB_BRND",
+									"[[0MATERIAL].[LEVEL01].[2ZZKDMAT]": "2ZZKDMAT",
+									"[[0MATERIAL].[LEVEL01].[20EANUPC]": "20EANUPC",
+									"[[Measures].[0TCTCOUNT]": "0TCTCOUNT"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDIP_C01_datalake_source",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDIP_C01_sqldw_target",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP BW - MDIP C01"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-05-27T10:57:10Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MDS_from_MDS_to_DL_1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Extract data from MDS to Azure datalake",
+				"activities": [
+					{
+						"name": "MDS_SECU_BU_Person_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_SourceSystem_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_BU_Person_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_SECU_HFMEntity_Person_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_SECU_BU_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SECU_HFMEntity_Person_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_SECU_HFMEntity_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_FiskarsERP_HFMEntity_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_GlobalProduct_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_GlobalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_HFMEntity_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_CIM_GlobalProductHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_CIM_CustHierarchyLevel3_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_GlobalAccount_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_Segment_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MDS_GlobalChannelLevel3_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "BIDATA_PROD_SQL_DW",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "MDS_LocalAccount_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_GlobalAccountHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_LocalAccount_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_LocalAccount_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalAccount_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_LocalAccount_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalAccount_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalAccount_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_BirstGlobalProduct_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_PROD_Product_Source_L2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_BirstGlobalProduct",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_BirstGlobalProduct_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_BirstGlobalCustomer_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_GlobalProductLine",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureDataLakeStoreSink"
+							},
+							"enableStaging": false,
+							"dataIntegrationUnits": 0
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_BirstGlobalCustomer",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_BirstGlobalCustomer_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Warehouse_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_Warehouse_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalProduct_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_BirstGlobalProduct_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_GlobalProduct_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_GlobalProduct_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalCustomer_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_BirstGlobalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_GlobalCustomer_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_GlobalCustomer_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalAccountHierarchy_Levels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_BusinessUnitHierachy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_GlobalAccountHierarchy_Levels",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_GlobalAccountHierarchy_Levels_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_GlobalBrand_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_GlobalCustomerChannelHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalBrand_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalBrand_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_GlobalSubBrand_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_GlobalBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalSubBrand_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalSubBrand_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_GlobalCustomerChannelHierarchyLevels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalCustomerChannelHierarchyLevels",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalCustomerChannelHierarchyLevels_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_GlobalProductHierarchyLevels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_GlobalSubBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductHierarchyLevels_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_HFMEntity_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_Store_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_HFMEntity_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_HFMEntity_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_SourceSystem_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MUID",
+											"type": "Guid"
+										},
+										"sink": {
+											"name": "MUID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ChangeTrackingMask",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FilePrefix",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FilePrefix",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "EnterVersionNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LastChgVersionNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_SourceSystem_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_SourceSystem_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_CustHierarchyLevel1_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_BusinessUnit_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel1_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel1_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_CustHierarchyLevel3_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_CustHierarchyLevel2_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel3_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel3_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_CustHierarchyLevel2_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_CIM_CustHierarchyLevel1_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel2_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_CustHierarchyLevel2_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_PROD_Product_Source_L2",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_PROD_Product_Source_L3",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MUID",
+											"type": "Guid"
+										},
+										"sink": {
+											"name": "MUID",
+											"type": "Guid"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Source L1_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Source L1_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Source L1_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Source L1_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Source L1_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Product Source L1_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "PROD_Product_Source_L2",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_PROD_Product_Source_L2_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_BusinessUnit_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_BusinessUnit_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_BusinessUnit_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_BusinessUnitHierachy_Levels",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "BusinessUnitHierachy_Levels",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_BusinessUnitHierachy_Levels_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Country_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_Country_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_Country_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Subregion_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Country_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_Subregion_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_Subregion_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Region_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Subregion_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_Region_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_Region_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_Segment_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Region_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_Segment_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_Segment_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_PROD_Product_Source_L3",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_PROD_Product_Source_L3",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_PROD_Product_Source_L3_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalChannelLevel3_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_GlobalChannelLevel2_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "MUID",
+											"type": "Guid"
+										},
+										"sink": {
+											"name": "MUID",
+											"type": "Guid"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "ChangeTrackingMask",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Global_Channel_Level_2_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global_Channel_Level_2_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global_Channel_Level_2_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Global_Channel_Level_2_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global_Channel_Level_2_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Global_Channel_Level_2_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Sort_Key",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Sort_Key",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "EnterDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EnterUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "EnterVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "LastChgDateTime",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgUserName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LastChgUserName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "LastChgVersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "ValidationStatus",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ValidationStatus",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel3_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel3_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalChannelLevel2_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_GlobalChannelLevel1_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel2_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel2_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_GlobalChannelLevel1_Leafs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel1_Leafs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalChannelLevel1_Leafs_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_GlobalProductLine",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "VersionName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "VersionNumber",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Version_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Version_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "VersionFlag",
+											"type": "String"
+										},
+										"sink": {
+											"name": "VersionFlag",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Hierarchy",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Hierarchy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ROOT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ROOT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 1_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Product Line Level 1_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 1_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line Level 1_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 1_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line Level 1_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 2_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Product Line Level 2_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 2_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line Level 2_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product Line Level 2_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product Line Level 2_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Global Product_ID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "PROD Global Product_ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Global Product_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD Global Product_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD Global Product_Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD Global Product_Name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductLine",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_GlobalProductLine_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "MDS_CIM_Store_Leaf",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "MDS_Warehouse_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 5,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureDataLakeStoreWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".csv"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "MDS_CIM_Store_Leaf",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MDS_CIM_Store_Leaf_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "MDS CIM/Stage load pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2020-04-22T08:41:13Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/MDS_from_MDS_to_DL_2')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -21113,192 +24049,6 @@
 				},
 				"annotations": [],
 				"lastPublishTime": "2020-10-13T10:23:31Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TR_Billing_Master_Pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "VDITM_SAP_to_DB_Delta",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_13_VDITM_SAP_to_DB_Delta",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "SAP_Loading_Master_Pipelines"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-11-11T11:10:56Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TR_Delivery_Master_Pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "VCITM_SAP_to_DB_Delta",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_12_VCITM_SAP_to_DB_DELTA",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "SAP_Loading_Master_Pipelines"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-11-11T11:11:00Z"
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TR_Delta_RELOAD')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAHDR_SAP_to_DB_DELTA_RELOAD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "2LIS_11_VASCL_SAP_to_DB_DELTA_RELOAD",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "2LIS_11_VAITM_SAP_to_DB_DELTA_RELOAD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_11_VASCL_SAP_to_DB_DELTA_RELOAD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "2LIS_13_VDITM_SAP_to_DB_Delta_RELOAD",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_13_VDITM_SAP_to_DB_Delta_RELOAD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "2LIS_12_VCITM_SAP_to_DB_DELTA_RELOAD",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "2LIS_12_VCITM_SAP_to_DB_DELTA_RELOAD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "SAP_Loading_Master_Pipelines"
-				},
-				"annotations": []
 			},
 			"dependsOn": []
 		}

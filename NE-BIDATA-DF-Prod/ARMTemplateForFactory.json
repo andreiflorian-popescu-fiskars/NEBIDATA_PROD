@@ -30,7 +30,7 @@
 		"CIM_MasterDataServices_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'CIM_MasterDataServices'",
-			"defaultValue": "Integrated Security=True;Data Source=FISMDSP01.fiskars.com;Initial Catalog=MasterDataServices"
+			"defaultValue": "integrated security=True;Data Source=FISMDSP01.fiskars.com;Initial Catalog=MasterDataServices"
 		},
 		"CIM_MasterDataServices_password": {
 			"type": "secureString",
@@ -164791,6 +164791,85 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/eCom_Reconciliation_IDOC_ERRORS')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SAP_ECC_IDOC_ERRORS",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table sap_ecc.DAT218_IDOC_ERRORS",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT218_IDOC_ERRORS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT218_IDOC_ERRORS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation/SAP_ECC"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_IDOC_ERRORS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT218_IDOC_ERRORS')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/eCom_Reconciliation_Report_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -164840,7 +164919,14 @@
 					{
 						"name": "SAP_ECC_eCom_Orders",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "eCom_Reconciliation_IDOC_ERRORS",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
 						"policy": {
 							"secureInput": false
 						},
@@ -165095,6 +165181,23 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "eCom_Reconciliation_IDOC_ERRORS",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "eCom_Reconciliation_IDOC_ERRORS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -165118,7 +165221,8 @@
 				"[concat(variables('factoryId'), '/pipelines/Salesforce_CRM_DL_to_DW')]",
 				"[concat(variables('factoryId'), '/pipelines/Salesforce_CRM_Order_Fields')]",
 				"[concat(variables('factoryId'), '/pipelines/SAP_CX_Blob_to_BW_P2')]",
-				"[concat(variables('factoryId'), '/pipelines/SAP_CX_Order_Fields_P2')]"
+				"[concat(variables('factoryId'), '/pipelines/SAP_CX_Order_Fields_P2')]",
+				"[concat(variables('factoryId'), '/pipelines/eCom_Reconciliation_IDOC_ERRORS')]"
 			]
 		},
 		{
@@ -222656,6 +222760,27 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT218_IDOC_ERRORS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "sap_ecc",
+					"table": "DAT218_IDOC_ERRORS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
@@ -293812,6 +293937,40 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_DataLakeStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_IDOC_ERRORS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureDataLakeStorageGen2",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ZWE02_AUTOMATIC_RPT_MAIL",
+						"folderPath": "SAP-ECC",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "¬",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "DOCNUM¬MAXSEGNUM¬STATUS¬PARTNER¬VKORG¬VTWEG¬SNDPRN¬SNDPRN_NAME¬SOLD_TO¬CUST_NAME¬IDOCTP¬CREDAT¬CRETIM¬MESTYP¬DIRECT¬SNDPOR¬VAKEY_LONG¬KSCHL¬DATAB¬DATBI¬KBETR¬KONWA¬KWAEH¬STATXT¬REFERENCE1¬REFERENCE2",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureDataLakeStorageGen2')]"
 			]
 		},
 		{
