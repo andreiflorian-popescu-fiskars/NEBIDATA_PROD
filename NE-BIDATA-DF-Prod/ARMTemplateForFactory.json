@@ -68994,6 +68994,83 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Copy_IDOC_ErrorsToREPORTINGPRO')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "COPY to REPORTINGPROD",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table ecom_order_reconciliation.DAT218_IDOC_ERRORS",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "BIDATA_PROD_BlobStorage",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_SAP_IDOC_ERRORS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_SAP_ECC_IDOC_ERRORS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "eComOrderReconciliation/OrderCombination"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_SAP_IDOC_ERRORS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_SAP_ECC_IDOC_ERRORS')]",
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Copy_ReportTable_to_DB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -165198,6 +165275,30 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "Copy_IDOC_ErrorsToREPORTINGPRO",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Create_OrderReconciliationReport",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Copy_IDOC_ErrorsToREPORTINGPRO",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -165222,7 +165323,8 @@
 				"[concat(variables('factoryId'), '/pipelines/Salesforce_CRM_Order_Fields')]",
 				"[concat(variables('factoryId'), '/pipelines/SAP_CX_Blob_to_BW_P2')]",
 				"[concat(variables('factoryId'), '/pipelines/SAP_CX_Order_Fields_P2')]",
-				"[concat(variables('factoryId'), '/pipelines/eCom_Reconciliation_IDOC_ERRORS')]"
+				"[concat(variables('factoryId'), '/pipelines/eCom_Reconciliation_IDOC_ERRORS')]",
+				"[concat(variables('factoryId'), '/pipelines/Copy_IDOC_ErrorsToREPORTINGPRO')]"
 			]
 		},
 		{
@@ -223131,6 +223233,27 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_SAP_ECC_IDOC_ERRORS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGPROD",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "ecom_order_reconciliation",
+					"table": "DAT218_IDOC_ERRORS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGPROD')]"
 			]
 		},
 		{
@@ -294389,6 +294512,132 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_BlobStorage')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_SAP_IDOC_ERRORS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "BIDATA_PROD_SQL_DW",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "DOCNUM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MAXSEGNUM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "STATUS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PARTNER",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VKORG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VTWEG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SNDPRN",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SNDPRN_NAME",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SOLD_TO",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CUST_NAME",
+						"type": "nvarchar"
+					},
+					{
+						"name": "IDOCTP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CREDAT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRETIM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MESTYP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DIRECT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SNDPOR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VAKEY_LONG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KSCHL",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DATAB",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DATBI",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KBETR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KONWA",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KWAEH",
+						"type": "nvarchar"
+					},
+					{
+						"name": "STATXT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "REFERENCE1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "REFERENCE2",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "SAP_ECC",
+					"table": "DAT218_IDOC_ERRORS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/BIDATA_PROD_SQL_DW')]"
 			]
 		},
 		{
