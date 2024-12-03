@@ -70,7 +70,7 @@
 		"MDS_Services_Production_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'MDS_Services_Production'",
-			"defaultValue": "Integrated Security=True;Data Source=FISMDSP01.fiskars.com;Initial Catalog=MasterDataServices"
+			"defaultValue": "integrated security=True;Data Source=FISMDSP01.fiskars.com;Initial Catalog=MasterDataServices"
 		},
 		"MDS_Services_Production_password": {
 			"type": "secureString",
@@ -73323,7 +73323,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
-								"referenceName": "MVKE_DL_to_DW",
+								"referenceName": "MVKE_DL_to_DB",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -73415,7 +73415,7 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/MAKT_DL_to_DB')]",
 				"[concat(variables('factoryId'), '/pipelines/MARA_DL_to_DW')]",
-				"[concat(variables('factoryId'), '/pipelines/MVKE_DL_to_DW')]",
+				"[concat(variables('factoryId'), '/pipelines/MVKE_DL_to_DB')]",
 				"[concat(variables('factoryId'), '/pipelines/MARM_DL_to_DW')]",
 				"[concat(variables('factoryId'), '/pipelines/MARC_DL_to_DW')]",
 				"[concat(variables('factoryId'), '/pipelines/ZAMT01_DL_to_DW')]"
@@ -73677,7 +73677,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/MVKE_DL_to_DW')]",
+			"name": "[concat(parameters('factoryName'), '/MVKE_DL_to_DB')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -74383,6 +74383,30 @@
 							"referenceName": "AzureSqlDW",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "MVKE_DW_to_DB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MVKE_stg_to_DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MVKE_DW_to_DB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -74398,7 +74422,106 @@
 				"[concat(variables('factoryId'), '/datasets/MVKE_DL_Gen2')]",
 				"[concat(variables('factoryId'), '/datasets/SAP_ECC_MVKE')]",
 				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDW')]",
+				"[concat(variables('factoryId'), '/pipelines/MVKE_DW_to_DB')]",
 				"[concat(variables('factoryId'), '/linkedServices/nebidatadevBlob')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MVKE_DW_to_DB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MVKE_DW_to_DB",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "truncate table [Partition_Switch].[MVKE_LOAD]",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "MVKE_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "MVKE_DB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Partition_Switch_MAKT",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MVKE_DW_to_DB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Partition_Switch].[Trade_Portal_Partition_Switching_MVKE]"
+						},
+						"linkedServiceName": {
+							"referenceName": "REPORTINGDEV",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP ECC/MD_Material"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-10-29T08:16:47Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/MVKE_DW')]",
+				"[concat(variables('factoryId'), '/datasets/MVKE_DB')]",
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
 			]
 		},
 		{
@@ -171490,6 +171613,27 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/MVKE_DB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "REPORTINGDEV",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "Partition_Switch",
+					"table": "MVKE_LOAD"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/REPORTINGDEV')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/MVKE_DL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -172103,6 +172247,27 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/AzureDataLakeStorageGen2')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/MVKE_DW')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "AzureSqlDWLowPriority",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "SAP_ECC",
+					"table": "MVKE"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/AzureSqlDWLowPriority')]"
 			]
 		},
 		{
