@@ -13,477 +13,6 @@
 	},
 	"resources": [
 		{
-			"name": "[concat(parameters('factoryName'), '/Master_Inventory_Feed')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "IPaaS Products",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "If iPaas Input Files Exists",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "CustomerDataShare_iPaaS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IBM_iPaaS_In",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IPaaS Products",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "IBM_iPaaS_in",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Inventory Feed Calculations",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Inventory Feed ReplaceCompareDataInCompareTable",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Inventory_feed_calculations",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Get Trade Files Metadata",
-						"type": "GetMetadata",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "Inventory_Feed_Trade_Files_Gen2",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"fieldList": [
-								"exists"
-							],
-							"storeSettings": {
-								"type": "AzureBlobFSReadSettings",
-								"recursive": true
-							},
-							"formatSettings": {
-								"type": "DelimitedTextReadSettings"
-							}
-						}
-					},
-					{
-						"name": "Get Ecom Files Metadata",
-						"type": "GetMetadata",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "Inventory_Feed_Ecom_Files_Gen2",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"fieldList": [
-								"exists"
-							],
-							"storeSettings": {
-								"type": "AzureBlobFSReadSettings",
-								"recursive": true
-							},
-							"formatSettings": {
-								"type": "DelimitedTextReadSettings"
-							}
-						}
-					},
-					{
-						"name": "If iPaas Input Files Exists",
-						"description": "Fail pipeline run if iPaas input files are missing from Ipaas/Inputs folders",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Get Trade Files Metadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Get Ecom Files Metadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@and(equals(activity('Get Ecom Files Metadata').output.exists, true), equals(activity('Get Trade Files Metadata').output.exists, true) )\n",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Fail_Pipeline_For_iPaas_Input_Files_Missing",
-									"type": "Lookup",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "7.00:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"sqlReaderQuery": "select fail_pipeline_run_on_first_step",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"dataset": {
-											"referenceName": "Inventory_Feed_Error_Control",
-											"type": "DatasetReference",
-											"parameters": {}
-										},
-										"firstRowOnly": false
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "Inventory Feed Quantity Errors check",
-						"description": "Checks that if customer % (KNA1-KATR10) <> 0 but customers all products availability is zero.",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Inventory Feed Calculations",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[Inventory_Feed_Quantity_Errors]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Lookup_Inventory_Feed_Quantity_Errors",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "Inventory Feed Quantity Errors check",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "select count(*) as ErrorCount from [customer_datashare].[InventoryFeedQuantityErrors]",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "Lookup_Inventory_Feed_Quantity_Errors",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "If Inventory Quantity Errors Exists",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Lookup_Inventory_Feed_Quantity_Errors",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@equals(activity('Lookup_Inventory_Feed_Quantity_Errors').output.value[0].ErrorCount, 0)",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Fail_Pipeline_For_Incorrect_Order_Quantity",
-									"type": "Lookup",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "7.00:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"sqlReaderQuery": "select fail_pipeline_run_before_file_creation",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"dataset": {
-											"referenceName": "Inventory_Feed_Error_Control",
-											"type": "DatasetReference",
-											"parameters": {}
-										},
-										"firstRowOnly": false
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "Inventory Feed Replace Previous From Compare Table",
-						"description": "Replace previous run data from Compare table with current data.",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Customer_Data_Share_to_Json_Files_GEN2",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[InventoryFeed_ReplacePreviousFromCompareTable]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Inventory Feed CompareToPrev",
-						"description": "CompareToPreviousAndInsertMissingProducts",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "If Inventory Quantity Errors Exists",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[InventoryFeed_CompareToPreviousAndInsertMissingProducts]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Inventory Feed ReplaceCompareDataInCompareTable",
-						"description": "ReplaceCompareDataInCompareTable",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "IBM_iPaaS_In",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[customer_datashare].[InventoryFeed_ReplaceCompareDataInCompareTable]"
-						},
-						"linkedServiceName": {
-							"referenceName": "AzureSqlDWLowPriority",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Customer_Data_Share_to_Files_GEN2",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Inventory Feed CompareToPrev",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Customer_Data_Share_to_Files_Gen2",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Customer_Data_Share_to_Json_Files_GEN2",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Customer_Data_Share_to_Files_GEN2",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Customer_Data_Share_to_Json_Files_Gen2",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Backup and delete availability files_Gen2",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Inventory Feed Replace Previous From Compare Table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "Backup and delete availability files_Gen2",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "DataShare/InventoryFeed"
-				},
-				"annotations": [],
-				"lastPublishTime": "2019-10-29T08:17:00Z"
-			},
-			"dependsOn": []
-		},
-		{
 			"name": "[concat(parameters('factoryName'), '/PRICAT_iPaaS')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3399,9 +2928,7 @@
 					}
 				}
 			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/Master_Inventory_Feed')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/SAP_ALL')]",
@@ -3614,6 +3141,360 @@
 							},
 							"waitOnCompletion": true,
 							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "SAP_Loading_Master_Pipelines"
+				},
+				"annotations": [],
+				"lastPublishTime": "2019-11-28T07:24:58Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/MD_Customer_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/MD_Material_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Billing_Master Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Delivery_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_2_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/TR_Sales_1_Master_Pipeline')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SAP_ALL_OLD_WITH_START_SSIS_IR')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "MD_Customer_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Material_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Classification_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Customer_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Material_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Material_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Pricing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Pricing_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Classification_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Classification_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Billing_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Billing_Master Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Delivery_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Delivery_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_2_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Masterdata_General",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_2_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "TR_Sales_1_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_2_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "TR_Sales_1_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MD_Masterdata_General",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "MD_Customer_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "MD_Pricing_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "MD_Masterdata_General_Master_Pipeline",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start SSIS IR",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://management.azure.com/subscriptions/5c2c3249-06b5-4a04-8a4f-ca61fb3910db/resourceGroups/RG-SE-IN-NE-Test02-BIDATA/providers/Microsoft.DataFactory/factories/NE-BIDATA-DF-Dev/integrationRuntimes/SSIS-IR/start?api-version=2018-06-01",
+							"body": {
+								"message": "Start my IR"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": " https://management.azure.com/"
+							}
+						}
+					},
+					{
+						"name": "Delay60sec",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "Start SSIS IR",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 60
+						}
+					},
+					{
+						"name": "Delay60sec_copy1",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "TR_Sales_1_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "TR_Delivery_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "TR_Billing_Master",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 60
+						}
+					},
+					{
+						"name": "Stop SSIS IR",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Delay60sec_copy1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://management.azure.com/subscriptions/5c2c3249-06b5-4a04-8a4f-ca61fb3910db/resourceGroups/RG-SE-IN-NE-Test02-BIDATA/providers/Microsoft.DataFactory/factories/NE-BIDATA-DF-Dev/integrationRuntimes/SSIS-IR/stop?api-version=2018-06-01",
+							"body": {
+								"message": "Stop my IR"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": " https://management.azure.com/"
+							}
 						}
 					}
 				],
